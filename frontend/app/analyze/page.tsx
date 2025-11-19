@@ -1,0 +1,160 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import PhotoUpload from '@/components/upload/PhotoUpload';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
+
+export default function AnalyzePage() {
+  const router = useRouter();
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploadedPhotos, setUploadedPhotos] = useState<File[]>([]);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+
+  useEffect(() => {
+    // Check authentication on mount
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+    } else {
+      setIsCheckingAuth(false);
+    }
+  }, [router]);
+
+  const handlePhotosSelected = (photos: File[]) => {
+    setUploadedPhotos(photos);
+    setError(null);
+  };
+
+  const handleAnalyze = async () => {
+    if (uploadedPhotos.length === 0) {
+      setError('Please upload at least one photo');
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setError(null);
+
+    try {
+      const formData = new FormData();
+      uploadedPhotos.forEach((photo) => {
+        formData.append('photos', photo);
+      });
+
+      // Get token for authentication
+      const token = localStorage.getItem('token');
+      
+      const response = await axios.post('http://localhost:5000/api/analysis/analyze', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+          'Authorization': `Bearer ${token}`
+        },
+      });
+
+      const { sessionId } = response.data.data;
+      router.push(`/results/${sessionId}`);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to analyze photos. Please try again.');
+      setIsAnalyzing(false);
+    }
+  };
+
+  // Show loading while checking auth
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-4xl mx-auto">
+        <div className="text-center mb-12">
+          <h1 className="text-4xl font-bold text-gray-900 mb-4">
+            Discover Your Style
+          </h1>
+          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
+            Upload photos of yourself and let our AI analyze your unique style profile.
+            Get personalized fashion recommendations tailored just for you.
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl shadow-xl p-8 mb-8">
+          <div className="mb-8">
+            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+              Upload Your Photos
+            </h2>
+            <p className="text-gray-600">
+              For best results, upload 3-5 photos showing different angles and outfits
+            </p>
+          </div>
+
+          <PhotoUpload
+            onPhotosSelected={handlePhotosSelected}
+            maxPhotos={10}
+            disabled={isAnalyzing}
+          />
+
+          {error && (
+            <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-red-800 text-sm">{error}</p>
+            </div>
+          )}
+
+          {uploadedPhotos.length > 0 && (
+            <div className="mt-8">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Uploaded Photos ({uploadedPhotos.length})
+              </h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {uploadedPhotos.map((photo, index) => (
+                  <div key={index} className="relative aspect-square rounded-lg overflow-hidden border-2 border-gray-200">
+                    <img
+                      src={URL.createObjectURL(photo)}
+                      alt={`Upload ${index + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-8 flex justify-center">
+            <button
+              onClick={handleAnalyze}
+              disabled={isAnalyzing || uploadedPhotos.length === 0}
+              className="px-8 py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold rounded-xl hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-105 flex items-center gap-2"
+            >
+              {isAnalyzing ? (
+                <>
+                  <LoadingSpinner size="sm" />
+                  <span>Analyzing...</span>
+                </>
+              ) : (
+                <span>Analyze My Style</span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-6">
+          <h3 className="text-lg font-semibold text-blue-900 mb-3">
+            💡 Tips for Best Results
+          </h3>
+          <ul className="space-y-2 text-blue-800">
+            <li>• Use clear, well-lit photos</li>
+            <li>• Include full-body shots when possible</li>
+            <li>• Show variety in your wardrobe</li>
+            <li>• Avoid heavily filtered or edited photos</li>
+            <li>• Include photos from different occasions</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
