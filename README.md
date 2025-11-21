@@ -111,7 +111,7 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ## 🔗 Links
 
-- [Live Demo](https://glimmr.app)
+- [Live Demo](coming soon)
 - [Documentation](docs/)
 - [API Reference](docs/api.md)
 - [Support](mailto:support@glimmr.app)

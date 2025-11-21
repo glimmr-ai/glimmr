@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import { createClient } from 'redis';
 
+
 // Load environment variables FIRST
 dotenv.config();
 

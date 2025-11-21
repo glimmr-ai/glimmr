@@ -12,19 +12,48 @@ const styleSessionSchema = new mongoose.Schema({
     required: true
   }],
   analysis: {
-    dominantColors: [String],
-    colorPalette: [String],
-    styleProfile: String,
-    bodyType: String,
-    skinTone: String,
-    seasonType: String,
+    // CRITICAL: Gender field for recommendations
+    gender: {
+      type: String,
+      enum: ['male', 'female', 'non-binary', 'not-specified'],
+      default: 'not-specified'
+    },
+    dominantColors: [{
+      type: String
+    }],
+    colorPalette: [{
+      type: String
+    }],
+    styleProfile: {
+      type: String,
+      default: 'Classic'
+    },
+    bodyType: {
+      type: String,
+      default: 'Average'
+    },
+    skinTone: {
+      type: String,
+      default: 'Medium'
+    },
+    seasonType: {
+      type: String,
+      default: 'Autumn'
+    },
     features: {
       faceShape: String,
       hairColor: String,
-      eyeColor: String
+      eyeColor: String,
+      age: String
     },
-    recommendations: [String],
-    confidence: Number
+    currentStyle: String,
+    recommendations: [{
+      type: String
+    }],
+    confidence: {
+      type: Number,
+      default: 75
+    }
   },
   recommendations: {
     outfits: [{
@@ -34,23 +63,38 @@ const styleSessionSchema = new mongoose.Schema({
       items: [String],
       occasion: String,
       season: String,
-      imageUrl: String,
       colors: [String],
-      styleNotes: String
+      styleNotes: String,
+      imageUrl: String,
+      itemLinks: [{
+        name: String,
+        amazonUrl: String
+      }],
+      shopAllUrl: String
     }],
     products: [{
       id: String,
       name: String,
       brand: String,
-      price: Number,
       category: String,
+      description: String,
+      price: Number,
+      priceRange: String,
       imageUrl: String,
       purchaseUrl: String,
-      description: String,
+      primaryAmazonLink: String,
+      amazonLinks: [{
+        text: String,
+        url: String
+      }],
       colors: [String],
       sizes: [String],
-      rating: Number
-    }]
+      rating: Number,
+      searchTerms: [String],
+      styling: String,
+      priority: String
+    }],
+    generatedAt: Date
   },
   status: {
     type: String,
@@ -67,13 +111,13 @@ const styleSessionSchema = new mongoose.Schema({
   }
 });
 
-// Update timestamp on save
+// Update the updatedAt field before saving
 styleSessionSchema.pre('save', function(next) {
-  this.updatedAt = Date.now();
+  this.updatedAt = new Date();
   next();
 });
 
-// Index for faster queries
+// Add index for faster queries
 styleSessionSchema.index({ userId: 1, createdAt: -1 });
 
 const StyleSession = mongoose.model('StyleSession', styleSessionSchema);

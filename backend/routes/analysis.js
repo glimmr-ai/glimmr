@@ -39,38 +39,127 @@ const upload = multer({
   }
 });
 
-// Auth middleware
+// Auth middleware with detailed logging
 const authenticate = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.replace('Bearer ', '');
+    console.log('\n🔐 === Authentication Attempt ===');
+    console.log('Method:', req.method);
+    console.log('Path:', req.path);
+    console.log('Authorization header present:', !!req.headers.authorization);
     
-    if (!token) {
+    const authHeader = req.headers.authorization;
+    
+    if (!authHeader) {
+      console.log('❌ No authorization header');
       return res.status(401).json({
         success: false,
         message: 'No token provided'
       });
     }
 
+    console.log('Auth header format:', authHeader.substring(0, 20) + '...');
+    
+    // Extract token
+    const token = authHeader.replace('Bearer ', '');
+    console.log('Token extracted, length:', token.length);
+
+    // Check JWT_SECRET
+    if (!process.env.JWT_SECRET) {
+      console.log('❌ JWT_SECRET not found in environment!');
+      return res.status(500).json({
+        success: false,
+        message: 'Server configuration error'
+      });
+    }
+
+    console.log('JWT_SECRET present:', !!process.env.JWT_SECRET);
+    console.log('Attempting to verify token...');
+
+    // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    console.log('✅ Token verified successfully');
+    console.log('Decoded payload:', decoded);
+    
+    // Check if user ID exists in token
+    if (!decoded.id) {
+      console.log('❌ No user ID in token payload');
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid token structure'
+      });
+    }
+
     req.userId = decoded.id;
+    console.log('✅ User ID set:', req.userId);
+    console.log('=== Authentication Success ===\n');
+    
     next();
   } catch (error) {
+    console.log('❌ Authentication failed');
+    console.log('Error name:', error.name);
+    console.log('Error message:', error.message);
+    
+    if (error.name === 'TokenExpiredError') {
+      return res.status(401).json({
+        success: false,
+        message: 'Token expired. Please log in again.'
+      });
+    }
+    
+    if (error.name === 'JsonWebTokenError') {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid token'
+      });
+    }
+    
     res.status(401).json({
       success: false,
-      message: 'Invalid token'
+      message: 'Authentication failed: ' + error.message
     });
   }
 };
 
+// GET /api/analysis/analyze - Get user's analysis history
+router.get('/analyze', authenticate, async (req, res) => {
+  try {
+    console.log('📋 Fetching analysis history for user:', req.userId);
+    
+    const sessions = await StyleSession.find({ userId: req.userId })
+      .sort({ createdAt: -1 })
+      .limit(20);
+
+    console.log('✅ Found', sessions.length, 'sessions');
+
+    res.json({
+      success: true,
+      data: {
+        sessions,
+        total: sessions.length
+      }
+    });
+  } catch (error) {
+    console.error('Get analyses error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get analyses: ' + error.message
+    });
+  }
+});
+
 // POST /api/analysis/analyze - Analyze uploaded photos
 router.post('/analyze', authenticate, upload.array('photos', 10), async (req, res) => {
   try {
+    console.log('📸 Analysis request from user:', req.userId);
+    
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'No photos uploaded'
       });
     }
+
+    console.log('Photos received:', req.files.length);
 
     // Get photo paths
     const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
