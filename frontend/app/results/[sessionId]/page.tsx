@@ -1,10 +1,12 @@
 'use client';
 
+'use client';
+
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
 
-// Import components - make sure these match how they're exported
+// Import components
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
@@ -26,6 +28,11 @@ interface StyleAnalysis {
   confidence?: number;
 }
 
+interface AmazonLink {
+  text: string;
+  url: string;
+}
+
 interface OutfitRecommendation {
   id: string;
   name: string;
@@ -36,20 +43,27 @@ interface OutfitRecommendation {
   imageUrl?: string;
   colors: string[];
   styleNotes?: string;
+  searchTerms?: string[];
 }
 
 interface ProductRecommendation {
   id: string;
   name: string;
-  brand: string;
-  price: number;
+  brand?: string;
+  price?: number;
   category: string;
-  imageUrl: string;
-  purchaseUrl: string;
+  imageUrl?: string;
+  purchaseUrl?: string;
+  primaryAmazonLink?: string;
+  amazonLinks?: AmazonLink[];
   description?: string;
   colors?: string[];
   sizes?: string[];
   rating?: number;
+  searchTerms?: string[];
+  priceRange?: string;
+  styling?: string;
+  priority?: string;
 }
 
 interface SessionData {
@@ -63,6 +77,12 @@ interface SessionData {
   };
   createdAt: string;
 }
+
+// Helper function to create Amazon search URL
+const createAmazonSearchUrl = (searchTerm: string) => {
+  const encodedSearch = encodeURIComponent(searchTerm);
+  return `https://www.amazon.com/s?k=${encodedSearch}&tag=glimmr-20`;
+};
 
 export default function ResultsPage() {
   const params = useParams();
@@ -127,6 +147,21 @@ export default function ResultsPage() {
 
   const handleNewAnalysis = () => {
     router.push('/analyze');
+  };
+
+  // Get Amazon link for a product
+  const getProductAmazonLink = (product: ProductRecommendation) => {
+    if (product.primaryAmazonLink) return product.primaryAmazonLink;
+    if (product.purchaseUrl) return product.purchaseUrl;
+    if (product.searchTerms && product.searchTerms.length > 0) {
+      return createAmazonSearchUrl(product.searchTerms[0]);
+    }
+    return createAmazonSearchUrl(product.name);
+  };
+
+  // Get Amazon link for an outfit item
+  const getOutfitItemLink = (item: string) => {
+    return createAmazonSearchUrl(item);
   };
 
   if (isLoading) {
@@ -366,31 +401,78 @@ export default function ResultsPage() {
           </div>
         )}
 
-        {/* Outfits Tab Content */}
+        {/* Outfits Tab Content - UPDATED with images and shopping links */}
         {activeTab === 'outfits' && (
           <div>
             {sessionData.recommendations?.outfits && sessionData.recommendations.outfits.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {sessionData.recommendations.outfits.map((outfit) => (
-                  <Card key={outfit.id} className="p-6">
-                    <h3 className="text-xl font-semibold text-gray-900 mb-2">{outfit.name}</h3>
-                    <p className="text-gray-600 mb-4">{outfit.description}</p>
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-sm text-gray-500 mb-1">Items:</p>
-                        <ul className="list-disc list-inside text-gray-700">
-                          {outfit.items.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                          ))}
-                        </ul>
+                  <Card key={outfit.id} className="overflow-hidden">
+                    {/* Outfit Image */}
+                    {outfit.imageUrl && (
+                      <div className="aspect-video bg-gradient-to-br from-purple-100 to-pink-100 relative">
+                        <img
+                          src={outfit.imageUrl}
+                          alt={outfit.name}
+                          className="w-full h-full object-cover"
+                        />
                       </div>
-                      <div className="flex gap-2">
-                        <Badge variant="secondary">{outfit.occasion}</Badge>
-                        <Badge variant="secondary">{outfit.season}</Badge>
+                    )}
+                    
+                    <div className="p-6">
+                      <h3 className="text-xl font-semibold text-gray-900 mb-2">{outfit.name}</h3>
+                      <p className="text-gray-600 mb-4">{outfit.description}</p>
+                      
+                      {/* Items with shopping links */}
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-sm text-gray-500 mb-2">Items (click to shop):</p>
+                          <ul className="space-y-2">
+                            {outfit.items.map((item, idx) => (
+                              <li key={idx} className="flex items-center gap-2">
+                                <span className="text-purple-500">•</span>
+                                <a 
+                                  href={getOutfitItemLink(item)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-gray-700 hover:text-purple-600 hover:underline transition-colors"
+                                >
+                                  {item}
+                                </a>
+                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                </svg>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        
+                        {/* Tags */}
+                        <div className="flex gap-2 flex-wrap">
+                          <Badge variant="secondary">{outfit.occasion}</Badge>
+                          <Badge variant="secondary">{outfit.season}</Badge>
+                        </div>
+                        
+                        {/* Style Notes */}
+                        {outfit.styleNotes && (
+                          <p className="text-sm text-purple-600 italic">{outfit.styleNotes}</p>
+                        )}
+                        
+                        {/* Shop All Button */}
+                        <div className="pt-4 border-t border-gray-100">
+                          <a
+                            href={createAmazonSearchUrl(outfit.items.join(' '))}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white px-4 py-2 rounded-lg hover:from-purple-700 hover:to-pink-700 transition-all text-sm font-medium"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                            </svg>
+                            Shop This Look on Amazon
+                          </a>
+                        </div>
                       </div>
-                      {outfit.styleNotes && (
-                        <p className="text-sm text-purple-600 italic">{outfit.styleNotes}</p>
-                      )}
                     </div>
                   </Card>
                 ))}
@@ -416,36 +498,102 @@ export default function ResultsPage() {
           </div>
         )}
 
-        {/* Products Tab Content */}
+        {/* Products Tab Content - UPDATED with clickable Amazon links */}
         {activeTab === 'products' && (
           <div>
             {sessionData.recommendations?.products && sessionData.recommendations.products.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {sessionData.recommendations.products.map((product) => (
-                  <Card key={product.id} className="overflow-hidden">
-                    {product.imageUrl && (
-                      <div className="aspect-square bg-gray-100">
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <p className="text-sm text-gray-500">{product.brand}</p>
-                      <h3 className="font-semibold text-gray-900">{product.name}</h3>
-                      <p className="text-lg font-bold text-purple-600 mt-2">
-                        ${product.price}
-                      </p>
-                      {product.rating && (
-                        <div className="flex items-center gap-1 mt-2">
-                          <span className="text-yellow-500">★</span>
-                          <span className="text-sm text-gray-600">{product.rating}</span>
+                  <a
+                    key={product.id}
+                    href={getProductAmazonLink(product)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block group"
+                  >
+                    <Card className="overflow-hidden h-full hover:shadow-xl hover:-translate-y-1 transition-all duration-200 cursor-pointer">
+                      {/* Product Image */}
+                      {product.imageUrl ? (
+                        <div className="aspect-square bg-gray-100 relative overflow-hidden">
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          {/* Amazon Badge */}
+                          <div className="absolute top-2 right-2 bg-white px-2 py-1 rounded-full shadow-md flex items-center gap-1">
+                            <svg className="w-4 h-4 text-orange-500" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                            </svg>
+                            <span className="text-xs font-medium text-gray-600">Amazon</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="aspect-square bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center">
+                          <span className="text-6xl">🛍️</span>
                         </div>
                       )}
-                    </div>
-                  </Card>
+                      
+                      <div className="p-4">
+                        {/* Brand */}
+                        {product.brand && (
+                          <p className="text-sm text-gray-500">{product.brand}</p>
+                        )}
+                        
+                        {/* Name */}
+                        <h3 className="font-semibold text-gray-900 group-hover:text-purple-600 transition-colors">
+                          {product.name}
+                        </h3>
+                        
+                        {/* Description */}
+                        {product.description && (
+                          <p className="text-sm text-gray-600 mt-1 line-clamp-2">{product.description}</p>
+                        )}
+                        
+                        {/* Price */}
+                        {product.price ? (
+                          <p className="text-lg font-bold text-purple-600 mt-2">
+                            ${product.price.toFixed(2)}
+                          </p>
+                        ) : product.priceRange && (
+                          <p className="text-lg font-bold text-purple-600 mt-2">
+                            {product.priceRange}
+                          </p>
+                        )}
+                        
+                        {/* Rating */}
+                        {product.rating && (
+                          <div className="flex items-center gap-1 mt-2">
+                            <span className="text-yellow-500">★</span>
+                            <span className="text-sm text-gray-600">{product.rating}</span>
+                          </div>
+                        )}
+                        
+                        {/* Priority Badge */}
+                        {product.priority && (
+                          <Badge 
+                            variant={product.priority === 'Essential' ? 'primary' : 'secondary'} 
+                            className="mt-2"
+                          >
+                            {product.priority}
+                          </Badge>
+                        )}
+                        
+                        {/* Category */}
+                        <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between">
+                          <Badge variant="secondary" className="text-xs">
+                            {product.category}
+                          </Badge>
+                          <span className="text-purple-600 text-sm font-medium flex items-center gap-1 group-hover:underline">
+                            Shop Now
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </Card>
+                  </a>
                 ))}
               </div>
             ) : (

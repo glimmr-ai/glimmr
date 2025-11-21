@@ -16,7 +16,11 @@ export default function AnalyzePage() {
   useEffect(() => {
     // Check authentication on mount
     const token = localStorage.getItem('token');
+    console.log('🔑 Token exists:', !!token);
+    console.log('🔑 Token value:', token?.substring(0, 20) + '...');
+    
     if (!token) {
+      console.log('❌ No token found, redirecting to login');
       router.push('/login');
     } else {
       setIsCheckingAuth(false);
@@ -46,6 +50,13 @@ export default function AnalyzePage() {
       // Get token for authentication
       const token = localStorage.getItem('token');
       
+      if (!token) {
+        throw new Error('No authentication token found. Please log in again.');
+      }
+      
+      console.log('📤 Uploading', uploadedPhotos.length, 'photos...');
+      console.log('🔑 Using token:', token.substring(0, 20) + '...');
+      
       const response = await axios.post('http://localhost:5000/api/analysis/analyze', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
@@ -53,10 +64,27 @@ export default function AnalyzePage() {
         },
       });
 
-      const { sessionId } = response.data.data;
-      router.push(`/results/${sessionId}`);
+      console.log('✅ Analysis response:', response.data);
+
+      const sessionId = response.data.data?.sessionId;
+      if (sessionId) {
+        router.push(`/results/${sessionId}`);
+      } else {
+        throw new Error('No session ID received');
+      }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to analyze photos. Please try again.');
+      console.error('❌ Analysis error:', err);
+      console.error('❌ Error response:', err.response?.data);
+      
+      // Handle 401 specifically
+      if (err.response?.status === 401) {
+        setError('Your session has expired. Please log in again.');
+        localStorage.removeItem('token');
+        setTimeout(() => router.push('/login'), 2000);
+      } else {
+        setError(err.response?.data?.message || 'Failed to analyze photos. Please try again.');
+      }
+    } finally {
       setIsAnalyzing(false);
     }
   };

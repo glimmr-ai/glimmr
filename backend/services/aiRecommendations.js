@@ -1,0 +1,995 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
+console.log('🔧 Initializing AI Recommendations Service...');
+
+// Lazy-loaded clients
+let openaiClient = null;
+let openaiChecked = false;
+let anthropicClient = null;
+let anthropicChecked = false;
+
+// Amazon affiliate tag - CHANGE THIS TO YOUR OWN TAG
+const AMAZON_AFFILIATE_TAG = 'glimmr25-20';
+
+/**
+ * Create Amazon search URL
+ */
+function createAmazonSearchUrl(searchTerm) {
+  const encodedSearch = encodeURIComponent(searchTerm);
+  return `https://www.amazon.com/s?k=${encodedSearch}&tag=${AMAZON_AFFILIATE_TAG}`;
+}
+
+/**
+ * Get Perplexity API key
+ */
+function getPerplexityKey() {
+  const apiKey = process.env.PERPLEXITY_API_KEY;
+  if (apiKey && apiKey.startsWith('pplx-')) {
+    return apiKey;
+  }
+  return null;
+}
+
+/**
+ * Get OpenAI client
+ */
+async function getOpenAIClient() {
+  if (openaiChecked) return openaiClient;
+  openaiChecked = true;
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey || !apiKey.startsWith('sk-')) {
+    console.log('   ⚠️ OPENAI_API_KEY not valid');
+    return null;
+  }
+
+  try {
+    const OpenAIModule = await import('openai');
+    const OpenAI = OpenAIModule.default || OpenAIModule.OpenAI || OpenAIModule;
+    openaiClient = new OpenAI({ apiKey });
+    console.log('   ✅ OpenAI client initialized');
+    return openaiClient;
+  } catch (error) {
+    console.error('   ❌ OpenAI init failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Get Anthropic client
+ */
+async function getAnthropicClient() {
+  if (anthropicChecked) return anthropicClient;
+  anthropicChecked = true;
+
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey || !apiKey.startsWith('sk-ant-')) {
+    console.log('   ⚠️ ANTHROPIC_API_KEY not valid');
+    return null;
+  }
+
+  try {
+    const AnthropicModule = await import('@anthropic-ai/sdk');
+    const Anthropic = AnthropicModule.default || AnthropicModule.Anthropic || AnthropicModule;
+    anthropicClient = new Anthropic({ apiKey });
+    console.log('   ✅ Anthropic client initialized');
+    return anthropicClient;
+  } catch (error) {
+    console.error('   ❌ Anthropic init failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Call Perplexity API
+ */
+async function callPerplexity(prompt, systemPrompt = 'You are a helpful assistant.') {
+  const apiKey = getPerplexityKey();
+  if (!apiKey) {
+    console.log('   ⚠️ Perplexity API key not available');
+    return null;
+  }
+
+  console.log('   🔷 Calling Perplexity API...');
+
+  const models = ['llama-3.1-sonar-large-128k-online', 'llama-3.1-sonar-small-128k-online', 'llama-3.1-70b-instruct'];
+
+  for (const model of models) {
+    try {
+      console.log(`      Trying model: ${model}...`);
+      
+      const response = await fetch('https://api.perplexity.ai/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: prompt }
+          ],
+          max_tokens: 3000,
+          temperature: 0.2
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log(`      ✅ ${model} worked!`);
+        return data.choices[0].message.content;
+      } else {
+        const errorText = await response.text();
+        console.log(`      ⚠️ ${model} failed:`, response.status);
+      }
+    } catch (error) {
+      console.log(`      ⚠️ ${model} error:`, error.message);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Call OpenAI API
+ */
+async function callOpenAI(prompt, systemPrompt = 'You are a helpful assistant.') {
+  const client = await getOpenAIClient();
+  if (!client) return null;
+
+  console.log('   🔷 Calling OpenAI API...');
+
+  const models = ['gpt-4o', 'gpt-4o-mini', 'gpt-4', 'gpt-3.5-turbo'];
+  
+  for (const model of models) {
+    try {
+      console.log(`      Trying model: ${model}...`);
+      
+      const response = await client.chat.completions.create({
+        model: model,
+        max_tokens: 3000,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: prompt }
+        ]
+      });
+      
+      console.log(`      ✅ ${model} worked!`);
+      return response.choices[0].message.content;
+    } catch (error) {
+      if (error.status === 404 || error.message?.includes('does not exist')) {
+        continue;
+      }
+      console.log(`      ⚠️ ${model} error:`, error.message);
+    }
+  }
+  
+  return null;
+}
+
+/**
+ * Call Claude API
+ */
+async function callClaude(prompt, systemPrompt = 'You are a helpful assistant.') {
+  const client = await getAnthropicClient();
+  if (!client) return null;
+
+  console.log('   🔷 Calling Claude API...');
+
+  try {
+    const response = await client.messages.create({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 3000,
+      system: systemPrompt,
+      messages: [
+        { role: 'user', content: prompt }
+      ]
+    });
+    
+    console.log('      ✅ Claude worked!');
+    return response.content[0].text;
+  } catch (error) {
+    console.log('      ⚠️ Claude error:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Call AI with fallback chain: Perplexity → OpenAI → Claude
+ */
+async function callAIWithFallback(prompt, systemPrompt) {
+  let response = null;
+  let provider = null;
+
+  // Priority 1: Perplexity
+  response = await callPerplexity(prompt, systemPrompt);
+  if (response) {
+    provider = 'Perplexity';
+    return { response, provider };
+  }
+
+  // Priority 2: OpenAI
+  response = await callOpenAI(prompt, systemPrompt);
+  if (response) {
+    provider = 'OpenAI';
+    return { response, provider };
+  }
+
+  // Priority 3: Claude
+  response = await callClaude(prompt, systemPrompt);
+  if (response) {
+    provider = 'Claude';
+    return { response, provider };
+  }
+
+  return { response: null, provider: null };
+}
+
+/**
+ * Determine gender from analysis - CRITICAL FUNCTION
+ */
+function determineGender(analysis) {
+  // Check multiple possible locations for gender
+  const gender = analysis?.gender || analysis?.features?.gender || 'not-specified';
+  
+  console.log('   👤 Detected gender from analysis:', gender);
+  
+  // Normalize gender
+  const normalizedGender = gender.toLowerCase();
+  
+  if (normalizedGender.includes('male') && !normalizedGender.includes('female')) {
+    return 'male';
+  } else if (normalizedGender.includes('female') || normalizedGender.includes('woman')) {
+    return 'female';
+  } else if (normalizedGender.includes('non-binary') || normalizedGender.includes('nonbinary')) {
+    return 'non-binary';
+  }
+  
+  return 'not-specified';
+}
+
+/**
+ * Generate AI outfit recommendations
+ */
+export async function generateAIOutfitRecommendations(analysis) {
+  console.log('\n👗 === Generating AI Outfit Recommendations ===');
+  console.log('   Priority: Perplexity → OpenAI → Claude → Fallback');
+  
+  // CRITICAL: Determine gender from analysis
+  const gender = determineGender(analysis);
+  console.log('   📊 Analysis received:');
+  console.log('      - Gender:', gender);
+  console.log('      - Style Profile:', analysis?.styleProfile);
+  console.log('      - Skin Tone:', analysis?.skinTone);
+  console.log('      - Season Type:', analysis?.seasonType);
+  console.log('      - Body Type:', analysis?.bodyType);
+  
+  const prompt = getOutfitPrompt(analysis, gender);
+  const systemPrompt = `You are an expert fashion stylist specializing in ${gender === 'male' ? "MEN'S" : gender === 'female' ? "WOMEN'S" : "unisex"} fashion. You MUST only recommend clothing appropriate for ${gender === 'male' ? 'men' : gender === 'female' ? 'women' : 'the specified gender'}. Always respond with valid JSON only, no markdown.`;
+  
+  try {
+    const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
+    
+    if (response) {
+      console.log(`✅ Got outfit response from ${provider}`);
+      let outfits = parseOutfitResponse(response);
+      
+      // Add Amazon links to each outfit
+      outfits = outfits.map(outfit => ({
+        ...outfit,
+        itemLinks: outfit.items.map(item => ({
+          name: item,
+          amazonUrl: createAmazonSearchUrl(gender === 'male' ? `mens ${item}` : gender === 'female' ? `womens ${item}` : item)
+        })),
+        shopAllUrl: createAmazonSearchUrl((gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : '') + outfit.items.slice(0, 3).join(' '))
+      }));
+      
+      console.log('=== Outfit Recommendations Complete ===\n');
+      return outfits;
+    }
+  } catch (error) {
+    console.log('❌ All AI services failed:', error.message);
+  }
+  
+  console.log('⚠️ Using fallback outfits');
+  return getFallbackOutfits(gender, analysis);
+}
+
+/**
+ * Generate AI product recommendations with Amazon links
+ */
+export async function generateAIProductRecommendations(analysis) {
+  console.log('\n🛍️ === Generating AI Product Recommendations ===');
+  console.log('   Priority: Perplexity → OpenAI → Claude → Fallback');
+  
+  // CRITICAL: Determine gender from analysis
+  const gender = determineGender(analysis);
+  console.log('   📊 Analysis received:');
+  console.log('      - Gender:', gender);
+  console.log('      - Style Profile:', analysis?.styleProfile);
+  console.log('      - Skin Tone:', analysis?.skinTone);
+  
+  const prompt = getProductPrompt(analysis, gender);
+  const systemPrompt = `You are a personal shopping expert specializing in ${gender === 'male' ? "MEN'S" : gender === 'female' ? "WOMEN'S" : "unisex"} clothing. You MUST only recommend products appropriate for ${gender === 'male' ? 'men' : gender === 'female' ? 'women' : 'the specified gender'}. Always respond with valid JSON only, no markdown.`;
+  
+  try {
+    const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
+    
+    if (response) {
+      console.log(`✅ Got product response from ${provider}`);
+      let products = parseProductResponse(response);
+      
+      // Add Amazon links to each product with gender prefix
+      products = products.map(product => {
+        const genderPrefix = gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : '';
+        return {
+          ...product,
+          primaryAmazonLink: createAmazonSearchUrl(genderPrefix + (product.searchTerms?.[0] || product.name)),
+          amazonLinks: (product.searchTerms || [product.name]).map(term => ({
+            text: term,
+            url: createAmazonSearchUrl(genderPrefix + term)
+          })),
+          purchaseUrl: createAmazonSearchUrl(genderPrefix + (product.searchTerms?.[0] || product.name))
+        };
+      });
+      
+      console.log('=== Product Recommendations Complete ===\n');
+      return products;
+    }
+  } catch (error) {
+    console.log('❌ All AI services failed:', error.message);
+  }
+  
+  console.log('⚠️ Using fallback products');
+  return getFallbackProducts(gender, analysis);
+}
+
+function getOutfitPrompt(analysis, gender) {
+  const genderDescription = gender === 'male' ? 'MAN' : gender === 'female' ? 'WOMAN' : 'PERSON';
+  const clothingType = gender === 'male' 
+    ? "men's clothing ONLY (suits, blazers, dress shirts, chinos, jeans, polos, oxfords, loafers, etc.)" 
+    : gender === 'female'
+    ? "women's clothing (dresses, blouses, skirts, heels, blazers, etc.)"
+    : "unisex/gender-neutral clothing";
+
+  return `Create 6 outfit recommendations for a ${genderDescription}.
+
+⚠️ CRITICAL: This is a ${genderDescription}. You MUST recommend ${clothingType}.
+${gender === 'male' ? '❌ DO NOT recommend: dresses, skirts, heels, blouses, or any womens clothing.' : ''}
+${gender === 'female' ? '❌ DO NOT recommend: mens suits, mens dress shirts, or masculine-only items unless styled for women.' : ''}
+
+PERSON'S STYLE PROFILE:
+- Gender: ${gender.toUpperCase()}
+- Style Type: ${analysis?.styleProfile || 'Classic'}
+- Body Type: ${analysis?.bodyType || 'Average'}
+- Skin Tone: ${analysis?.skinTone || 'Medium'}
+- Season Type: ${analysis?.seasonType || 'Autumn'}
+- Best Colors: ${analysis?.dominantColors?.join(', ') || 'Navy, White, Gray'}
+- Hair Color: ${analysis?.features?.hairColor || 'Brown'}
+- Eye Color: ${analysis?.features?.eyeColor || 'Brown'}
+
+Create outfits for these 6 occasions:
+1. Professional/Work
+2. Casual Weekend
+3. Evening/Date Night
+4. Smart Casual
+5. Active/Athleisure
+6. Special Event/Formal
+
+Return ONLY valid JSON (no markdown, no code blocks):
+{
+  "outfits": [
+    {
+      "id": "outfit-1",
+      "name": "Outfit Name",
+      "description": "Why this outfit works for their ${gender} style profile, body type, and coloring",
+      "items": ["Specific Item 1 with Color", "Specific Item 2", "Specific Item 3", "Accessory"],
+      "occasion": "Work",
+      "season": "All",
+      "colors": ["#hex1", "#hex2"],
+      "styleNotes": "Styling tip specific to this person"
+    }
+  ]
+}
+
+Remember: All items MUST be appropriate for a ${genderDescription}. Be specific with colors that match their palette.`;
+}
+
+function getProductPrompt(analysis, gender) {
+  const genderDescription = gender === 'male' ? 'MAN' : gender === 'female' ? 'WOMAN' : 'PERSON';
+  const clothingType = gender === 'male' 
+    ? "men's clothing and accessories" 
+    : gender === 'female'
+    ? "women's clothing and accessories"
+    : "unisex clothing and accessories";
+
+  return `Recommend 8 wardrobe essentials for a ${genderDescription}.
+
+⚠️ CRITICAL: This is a ${genderDescription}. You MUST recommend ${clothingType} ONLY.
+${gender === 'male' ? '❌ DO NOT recommend womens items.' : ''}
+${gender === 'female' ? '❌ DO NOT recommend mens items.' : ''}
+
+PERSON'S STYLE PROFILE:
+- Gender: ${gender.toUpperCase()}
+- Style Type: ${analysis?.styleProfile || 'Classic'}
+- Body Type: ${analysis?.bodyType || 'Average'}
+- Skin Tone: ${analysis?.skinTone || 'Medium'}
+- Best Colors: ${analysis?.dominantColors?.join(', ') || 'Navy, White, Gray'}
+
+Categories to cover (pick items from these):
+${gender === 'male' ? `
+- Outerwear (blazers, jackets)
+- Tops (dress shirts, polos, t-shirts)
+- Bottoms (dress pants, chinos, jeans)
+- Footwear (oxfords, loafers, sneakers)
+- Accessories (belts, watches, ties)
+` : gender === 'female' ? `
+- Outerwear (blazers, cardigans, jackets)
+- Tops (blouses, sweaters, tops)
+- Bottoms (pants, skirts, jeans)
+- Dresses
+- Footwear (heels, flats, boots)
+- Bags
+- Accessories (jewelry, scarves)
+` : `
+- Outerwear
+- Tops
+- Bottoms
+- Footwear
+- Accessories
+`}
+
+Return ONLY valid JSON (no markdown, no code blocks):
+{
+  "products": [
+    {
+      "id": "prod-1",
+      "name": "${gender === 'male' ? 'Mens ' : gender === 'female' ? 'Womens ' : ''}Product Name",
+      "brand": "Brand suggestion",
+      "category": "Category",
+      "description": "Why this works for their style and coloring",
+      "priceRange": "$/$$/$$",
+      "colors": ["Color 1", "Color 2"],
+      "searchTerms": ["${gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : ''}specific search term"],
+      "styling": "How to style this piece",
+      "priority": "Essential/Recommended/Nice-to-have"
+    }
+  ]
+}`;
+}
+
+function parseOutfitResponse(text) {
+  try {
+    const result = JSON.parse(text);
+    if (result.outfits && Array.isArray(result.outfits)) {
+      console.log(`   Parsed ${result.outfits.length} outfits`);
+      return result.outfits;
+    }
+  } catch {}
+  
+  // Try to extract from markdown
+  const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (jsonMatch) {
+    try {
+      const result = JSON.parse(jsonMatch[1]);
+      if (result.outfits) return result.outfits;
+    } catch {}
+  }
+
+  // Try to find JSON object
+  const objectMatch = text.match(/\{[\s\S]*"outfits"[\s\S]*\}/);
+  if (objectMatch) {
+    try {
+      const result = JSON.parse(objectMatch[0]);
+      if (result.outfits) return result.outfits;
+    } catch {}
+  }
+  
+  throw new Error('Could not parse outfit response');
+}
+
+function parseProductResponse(text) {
+  try {
+    const result = JSON.parse(text);
+    if (result.products && Array.isArray(result.products)) {
+      console.log(`   Parsed ${result.products.length} products`);
+      return result.products;
+    }
+  } catch {}
+  
+  // Try to extract from markdown
+  const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (jsonMatch) {
+    try {
+      const result = JSON.parse(jsonMatch[1]);
+      if (result.products) return result.products;
+    } catch {}
+  }
+
+  // Try to find JSON object
+  const objectMatch = text.match(/\{[\s\S]*"products"[\s\S]*\}/);
+  if (objectMatch) {
+    try {
+      const result = JSON.parse(objectMatch[0]);
+      if (result.products) return result.products;
+    } catch {}
+  }
+  
+  throw new Error('Could not parse product response');
+}
+
+function getFallbackOutfits(gender, analysis) {
+  const colors = analysis?.dominantColors || ['#2C3E50', '#E74C3C'];
+  
+  console.log('   Using fallback outfits for gender:', gender);
+
+  if (gender === 'male') {
+    return [
+      { 
+        id: 'outfit-1', 
+        name: 'Business Professional', 
+        description: 'A sharp, professional look perfect for important meetings and office settings. The navy and white combination is timeless and flattering.', 
+        items: ['Navy Wool Blazer', 'White Cotton Dress Shirt', 'Charcoal Dress Pants', 'Brown Leather Oxford Shoes'], 
+        occasion: 'Work', 
+        season: 'All', 
+        colors,
+        styleNotes: 'Add a leather belt and classic watch for polish',
+        itemLinks: [
+          { name: 'Navy Wool Blazer', amazonUrl: createAmazonSearchUrl('mens navy wool blazer') },
+          { name: 'White Cotton Dress Shirt', amazonUrl: createAmazonSearchUrl('mens white dress shirt slim fit') },
+          { name: 'Charcoal Dress Pants', amazonUrl: createAmazonSearchUrl('mens charcoal dress pants') },
+          { name: 'Brown Leather Oxford Shoes', amazonUrl: createAmazonSearchUrl('mens brown leather oxford shoes') }
+        ],
+        shopAllUrl: createAmazonSearchUrl('mens business professional outfit')
+      },
+      { 
+        id: 'outfit-2', 
+        name: 'Smart Casual', 
+        description: 'Versatile everyday look that works for casual Fridays and weekend outings.', 
+        items: ['Navy Polo Shirt', 'Khaki Chinos', 'Brown Leather Loafers', 'Brown Leather Belt'], 
+        occasion: 'Casual', 
+        season: 'Spring', 
+        colors,
+        styleNotes: 'Roll up sleeves slightly for a relaxed feel',
+        itemLinks: [
+          { name: 'Navy Polo Shirt', amazonUrl: createAmazonSearchUrl('mens navy polo shirt') },
+          { name: 'Khaki Chinos', amazonUrl: createAmazonSearchUrl('mens khaki chinos slim fit') },
+          { name: 'Brown Leather Loafers', amazonUrl: createAmazonSearchUrl('mens brown leather loafers') },
+          { name: 'Brown Leather Belt', amazonUrl: createAmazonSearchUrl('mens brown leather belt') }
+        ],
+        shopAllUrl: createAmazonSearchUrl('mens smart casual outfit')
+      },
+      { 
+        id: 'outfit-3', 
+        name: 'Evening Out', 
+        description: 'Sophisticated look for dinner dates and evening events.', 
+        items: ['Black Dress Shirt', 'Dark Wash Jeans', 'Gray Sport Coat', 'Black Chelsea Boots'], 
+        occasion: 'Evening', 
+        season: 'All', 
+        colors,
+        styleNotes: 'Keep accessories minimal - a nice watch is all you need',
+        itemLinks: [
+          { name: 'Black Dress Shirt', amazonUrl: createAmazonSearchUrl('mens black dress shirt slim') },
+          { name: 'Dark Wash Jeans', amazonUrl: createAmazonSearchUrl('mens dark wash jeans slim') },
+          { name: 'Gray Sport Coat', amazonUrl: createAmazonSearchUrl('mens gray sport coat blazer') },
+          { name: 'Black Chelsea Boots', amazonUrl: createAmazonSearchUrl('mens black chelsea boots leather') }
+        ],
+        shopAllUrl: createAmazonSearchUrl('mens evening outfit date night')
+      },
+      { 
+        id: 'outfit-4', 
+        name: 'Weekend Casual', 
+        description: 'Comfortable yet stylish for relaxed weekend activities.', 
+        items: ['Gray Henley Shirt', 'Slim Fit Dark Jeans', 'White Leather Sneakers', 'Navy Bomber Jacket'], 
+        occasion: 'Casual', 
+        season: 'Fall', 
+        colors,
+        styleNotes: 'Layer the bomber jacket for cooler weather',
+        itemLinks: [
+          { name: 'Gray Henley Shirt', amazonUrl: createAmazonSearchUrl('mens gray henley shirt long sleeve') },
+          { name: 'Slim Fit Dark Jeans', amazonUrl: createAmazonSearchUrl('mens slim fit dark jeans') },
+          { name: 'White Leather Sneakers', amazonUrl: createAmazonSearchUrl('mens white leather sneakers') },
+          { name: 'Navy Bomber Jacket', amazonUrl: createAmazonSearchUrl('mens navy bomber jacket') }
+        ],
+        shopAllUrl: createAmazonSearchUrl('mens casual weekend outfit')
+      },
+      { 
+        id: 'outfit-5', 
+        name: 'Active Athleisure', 
+        description: 'Performance meets style for gym or active days.', 
+        items: ['Gray Performance T-Shirt', 'Black Joggers', 'Running Shoes', 'Lightweight Zip Hoodie'], 
+        occasion: 'Active', 
+        season: 'All', 
+        colors,
+        styleNotes: 'Choose moisture-wicking fabrics for comfort',
+        itemLinks: [
+          { name: 'Gray Performance T-Shirt', amazonUrl: createAmazonSearchUrl('mens athletic t-shirt moisture wicking') },
+          { name: 'Black Joggers', amazonUrl: createAmazonSearchUrl('mens black joggers athletic') },
+          { name: 'Running Shoes', amazonUrl: createAmazonSearchUrl('mens running shoes') },
+          { name: 'Lightweight Zip Hoodie', amazonUrl: createAmazonSearchUrl('mens lightweight zip hoodie') }
+        ],
+        shopAllUrl: createAmazonSearchUrl('mens athleisure outfit')
+      },
+      { 
+        id: 'outfit-6', 
+        name: 'Formal Event', 
+        description: 'Classic formal look for special occasions and events.', 
+        items: ['Charcoal Wool Suit', 'White French Cuff Shirt', 'Silk Tie', 'Black Oxford Shoes'], 
+        occasion: 'Formal', 
+        season: 'All', 
+        colors,
+        styleNotes: 'Add cufflinks and a pocket square for extra polish',
+        itemLinks: [
+          { name: 'Charcoal Wool Suit', amazonUrl: createAmazonSearchUrl('mens charcoal wool suit') },
+          { name: 'White French Cuff Shirt', amazonUrl: createAmazonSearchUrl('mens white french cuff dress shirt') },
+          { name: 'Silk Tie', amazonUrl: createAmazonSearchUrl('mens silk tie navy') },
+          { name: 'Black Oxford Shoes', amazonUrl: createAmazonSearchUrl('mens black oxford dress shoes') }
+        ],
+        shopAllUrl: createAmazonSearchUrl('mens formal suit outfit')
+      }
+    ];
+  }
+
+  // Female fallback outfits
+  return [
+    { 
+      id: 'outfit-1', 
+      name: 'Professional Elegance', 
+      description: 'A polished, sophisticated work look that commands respect and confidence.', 
+      items: ['Black Tailored Blazer', 'White Silk Blouse', 'Navy Dress Pants', 'Nude Leather Pumps'], 
+      occasion: 'Work', 
+      season: 'All', 
+      colors,
+      styleNotes: 'Add delicate gold jewelry for refined elegance',
+      itemLinks: [
+        { name: 'Black Tailored Blazer', amazonUrl: createAmazonSearchUrl('womens black tailored blazer') },
+        { name: 'White Silk Blouse', amazonUrl: createAmazonSearchUrl('womens white silk blouse') },
+        { name: 'Navy Dress Pants', amazonUrl: createAmazonSearchUrl('womens navy dress pants') },
+        { name: 'Nude Leather Pumps', amazonUrl: createAmazonSearchUrl('womens nude pumps heels') }
+      ],
+      shopAllUrl: createAmazonSearchUrl('womens professional work outfit')
+    },
+    { 
+      id: 'outfit-2', 
+      name: 'Weekend Ease', 
+      description: 'Comfortable yet stylish for brunch, shopping, or casual meetups.', 
+      items: ['Cream Cashmere Sweater', 'High-Rise Dark Jeans', 'White Leather Sneakers', 'Tan Crossbody Bag'], 
+      occasion: 'Casual', 
+      season: 'Spring', 
+      colors,
+      styleNotes: 'Layer with a denim jacket for cooler weather',
+      itemLinks: [
+        { name: 'Cream Cashmere Sweater', amazonUrl: createAmazonSearchUrl('womens cream cashmere sweater') },
+        { name: 'High-Rise Dark Jeans', amazonUrl: createAmazonSearchUrl('womens high rise dark jeans') },
+        { name: 'White Leather Sneakers', amazonUrl: createAmazonSearchUrl('womens white leather sneakers') },
+        { name: 'Tan Crossbody Bag', amazonUrl: createAmazonSearchUrl('womens tan crossbody bag') }
+      ],
+      shopAllUrl: createAmazonSearchUrl('womens casual weekend outfit')
+    },
+    { 
+      id: 'outfit-3', 
+      name: 'Evening Elegance', 
+      description: 'Stunning look for date nights, dinners, and special occasions.', 
+      items: ['Navy Wrap Midi Dress', 'Black Strappy Heels', 'Gold Statement Earrings', 'Black Clutch'], 
+      occasion: 'Evening', 
+      season: 'All', 
+      colors,
+      styleNotes: 'A bold red lip completes this sophisticated look',
+      itemLinks: [
+        { name: 'Navy Wrap Midi Dress', amazonUrl: createAmazonSearchUrl('womens navy wrap dress midi') },
+        { name: 'Black Strappy Heels', amazonUrl: createAmazonSearchUrl('womens black strappy heels') },
+        { name: 'Gold Statement Earrings', amazonUrl: createAmazonSearchUrl('gold statement earrings women') },
+        { name: 'Black Clutch', amazonUrl: createAmazonSearchUrl('womens black clutch bag') }
+      ],
+      shopAllUrl: createAmazonSearchUrl('womens evening dress outfit')
+    },
+    { 
+      id: 'outfit-4', 
+      name: 'Smart Casual', 
+      description: 'Versatile outfit for client meetings, networking, or nice dinners.', 
+      items: ['White Button-Down Shirt', 'Camel Wide-Leg Pants', 'Black Leather Loafers', 'Structured Leather Tote'], 
+      occasion: 'Smart Casual', 
+      season: 'Summer', 
+      colors,
+      styleNotes: 'Tuck the shirt partially for a relaxed yet polished vibe',
+      itemLinks: [
+        { name: 'White Button-Down Shirt', amazonUrl: createAmazonSearchUrl('womens white button down shirt') },
+        { name: 'Camel Wide-Leg Pants', amazonUrl: createAmazonSearchUrl('womens camel wide leg pants') },
+        { name: 'Black Leather Loafers', amazonUrl: createAmazonSearchUrl('womens black leather loafers') },
+        { name: 'Structured Leather Tote', amazonUrl: createAmazonSearchUrl('womens leather tote bag') }
+      ],
+      shopAllUrl: createAmazonSearchUrl('womens smart casual outfit')
+    },
+    { 
+      id: 'outfit-5', 
+      name: 'Active Chic', 
+      description: 'Stylish athleisure for workouts, errands, or casual days.', 
+      items: ['Black Leggings', 'Cropped Tank Top', 'Lightweight Zip Jacket', 'White Running Shoes'], 
+      occasion: 'Active', 
+      season: 'All', 
+      colors,
+      styleNotes: 'Add a baseball cap and sunglasses for outdoor activities',
+      itemLinks: [
+        { name: 'Black Leggings', amazonUrl: createAmazonSearchUrl('womens black leggings high waist') },
+        { name: 'Cropped Tank Top', amazonUrl: createAmazonSearchUrl('womens cropped tank top workout') },
+        { name: 'Lightweight Zip Jacket', amazonUrl: createAmazonSearchUrl('womens lightweight zip jacket') },
+        { name: 'White Running Shoes', amazonUrl: createAmazonSearchUrl('womens white running shoes') }
+      ],
+      shopAllUrl: createAmazonSearchUrl('womens athleisure outfit')
+    },
+    { 
+      id: 'outfit-6', 
+      name: 'Glamorous Gala', 
+      description: 'Show-stopping formal look for galas, weddings, and special events.', 
+      items: ['Red Floor-Length Gown', 'Gold Stiletto Heels', 'Diamond Drop Earrings', 'Gold Clutch'], 
+      occasion: 'Formal', 
+      season: 'All', 
+      colors,
+      styleNotes: 'Wear hair in an elegant updo to showcase the earrings',
+      itemLinks: [
+        { name: 'Red Floor-Length Gown', amazonUrl: createAmazonSearchUrl('womens red formal gown dress') },
+        { name: 'Gold Stiletto Heels', amazonUrl: createAmazonSearchUrl('womens gold stiletto heels') },
+        { name: 'Diamond Drop Earrings', amazonUrl: createAmazonSearchUrl('womens diamond drop earrings') },
+        { name: 'Gold Clutch', amazonUrl: createAmazonSearchUrl('womens gold clutch evening bag') }
+      ],
+      shopAllUrl: createAmazonSearchUrl('womens formal gala dress')
+    }
+  ];
+}
+
+function getFallbackProducts(gender, analysis) {
+  console.log('   Using fallback products for gender:', gender);
+
+  if (gender === 'male') {
+    return [
+      { 
+        id: 'prod-1', 
+        name: 'Mens Classic Navy Wool Blazer', 
+        brand: 'Ralph Lauren',
+        category: 'Outerwear', 
+        description: 'Essential versatile piece for professional and smart casual looks', 
+        priceRange: '$$', 
+        colors: ['Navy', 'Charcoal'], 
+        searchTerms: ['mens navy wool blazer', 'mens sport coat navy'],
+        styling: 'Dress up jeans or complete a suit',
+        priority: 'Essential',
+        primaryAmazonLink: createAmazonSearchUrl('mens navy wool blazer'),
+        purchaseUrl: createAmazonSearchUrl('mens navy wool blazer'),
+        amazonLinks: [{ text: 'Navy Blazer', url: createAmazonSearchUrl('mens navy wool blazer') }]
+      },
+      { 
+        id: 'prod-2', 
+        name: 'Mens White Cotton Dress Shirt', 
+        brand: 'Calvin Klein',
+        category: 'Tops', 
+        description: 'Crisp white shirt - a wardrobe essential', 
+        priceRange: '$', 
+        colors: ['White'], 
+        searchTerms: ['mens white dress shirt slim fit', 'mens button down shirt'],
+        styling: 'Perfect base for suits and blazers',
+        priority: 'Essential',
+        primaryAmazonLink: createAmazonSearchUrl('mens white dress shirt slim fit'),
+        purchaseUrl: createAmazonSearchUrl('mens white dress shirt slim fit'),
+        amazonLinks: [{ text: 'Dress Shirt', url: createAmazonSearchUrl('mens white dress shirt') }]
+      },
+      { 
+        id: 'prod-3', 
+        name: 'Mens Dark Wash Slim Jeans', 
+        brand: "Levi's",
+        category: 'Bottoms', 
+        description: 'Versatile jeans for any casual occasion', 
+        priceRange: '$$', 
+        colors: ['Dark Indigo', 'Black'], 
+        searchTerms: ['mens dark wash jeans slim', 'levis 511 jeans men'],
+        styling: 'Dress up with a blazer or down with a t-shirt',
+        priority: 'Essential',
+        primaryAmazonLink: createAmazonSearchUrl('mens dark wash slim jeans'),
+        purchaseUrl: createAmazonSearchUrl('mens dark wash slim jeans'),
+        amazonLinks: [{ text: 'Dark Jeans', url: createAmazonSearchUrl('mens dark wash slim jeans') }]
+      },
+      { 
+        id: 'prod-4', 
+        name: 'Mens Brown Leather Oxford Shoes', 
+        brand: 'Cole Haan',
+        category: 'Footwear', 
+        description: 'Classic dress shoes for professional settings', 
+        priceRange: '$$', 
+        colors: ['Brown', 'Black'], 
+        searchTerms: ['mens brown oxford shoes leather', 'mens dress shoes oxford'],
+        styling: 'Essential for business attire',
+        priority: 'Essential',
+        primaryAmazonLink: createAmazonSearchUrl('mens brown leather oxford shoes'),
+        purchaseUrl: createAmazonSearchUrl('mens brown leather oxford shoes'),
+        amazonLinks: [{ text: 'Oxford Shoes', url: createAmazonSearchUrl('mens brown oxford shoes') }]
+      },
+      { 
+        id: 'prod-5', 
+        name: 'Mens Leather Belt', 
+        brand: 'Tommy Hilfiger',
+        category: 'Accessories', 
+        description: 'Quality leather belt that matches your shoes', 
+        priceRange: '$', 
+        colors: ['Brown', 'Black'], 
+        searchTerms: ['mens brown leather belt', 'mens dress belt'],
+        styling: 'Match belt color to your shoes',
+        priority: 'Essential',
+        primaryAmazonLink: createAmazonSearchUrl('mens brown leather belt'),
+        purchaseUrl: createAmazonSearchUrl('mens brown leather belt'),
+        amazonLinks: [{ text: 'Leather Belt', url: createAmazonSearchUrl('mens brown leather belt') }]
+      },
+      { 
+        id: 'prod-6', 
+        name: 'Mens Navy Polo Shirt', 
+        brand: 'Lacoste',
+        category: 'Tops', 
+        description: 'Smart casual essential for weekends', 
+        priceRange: '$', 
+        colors: ['Navy', 'White', 'Gray'], 
+        searchTerms: ['mens navy polo shirt', 'mens polo shirt cotton'],
+        styling: 'Pair with chinos or shorts',
+        priority: 'Recommended',
+        primaryAmazonLink: createAmazonSearchUrl('mens navy polo shirt'),
+        purchaseUrl: createAmazonSearchUrl('mens navy polo shirt'),
+        amazonLinks: [{ text: 'Polo Shirt', url: createAmazonSearchUrl('mens navy polo shirt') }]
+      },
+      { 
+        id: 'prod-7', 
+        name: 'Mens White Leather Sneakers', 
+        brand: 'Common Projects',
+        category: 'Footwear', 
+        description: 'Clean minimal sneakers for casual looks', 
+        priceRange: '$$', 
+        colors: ['White'], 
+        searchTerms: ['mens white leather sneakers', 'mens minimalist sneakers'],
+        styling: 'Perfect for smart casual and weekend outfits',
+        priority: 'Recommended',
+        primaryAmazonLink: createAmazonSearchUrl('mens white leather sneakers'),
+        purchaseUrl: createAmazonSearchUrl('mens white leather sneakers'),
+        amazonLinks: [{ text: 'White Sneakers', url: createAmazonSearchUrl('mens white leather sneakers') }]
+      },
+      { 
+        id: 'prod-8', 
+        name: 'Mens Classic Watch', 
+        brand: 'Seiko',
+        category: 'Accessories', 
+        description: 'Timeless watch that elevates any outfit', 
+        priceRange: '$$', 
+        colors: ['Silver', 'Gold'], 
+        searchTerms: ['mens classic watch', 'mens dress watch'],
+        styling: 'The finishing touch for any professional look',
+        priority: 'Recommended',
+        primaryAmazonLink: createAmazonSearchUrl('mens classic dress watch'),
+        purchaseUrl: createAmazonSearchUrl('mens classic dress watch'),
+        amazonLinks: [{ text: 'Classic Watch', url: createAmazonSearchUrl('mens classic dress watch') }]
+      }
+    ];
+  }
+
+  // Female fallback products
+  return [
+    { 
+      id: 'prod-1', 
+      name: 'Womens Classic Black Blazer', 
+      brand: 'Theory',
+      category: 'Outerwear', 
+      description: 'Timeless piece that elevates any outfit', 
+      priceRange: '$$', 
+      colors: ['Black', 'Navy'], 
+      searchTerms: ['womens black blazer fitted', 'womens tailored blazer'],
+      styling: 'Wear open over dresses or closed with jeans',
+      priority: 'Essential',
+      primaryAmazonLink: createAmazonSearchUrl('womens black tailored blazer'),
+      purchaseUrl: createAmazonSearchUrl('womens black tailored blazer'),
+      amazonLinks: [{ text: 'Black Blazer', url: createAmazonSearchUrl('womens black tailored blazer') }]
+    },
+    { 
+      id: 'prod-2', 
+      name: 'Womens White Silk Blouse', 
+      brand: 'Equipment',
+      category: 'Tops', 
+      description: 'Elegant versatile top for work and evening', 
+      priceRange: '$$', 
+      colors: ['White', 'Ivory'], 
+      searchTerms: ['womens white silk blouse', 'womens elegant work top'],
+      styling: 'Tuck into high-waisted pants or skirts',
+      priority: 'Essential',
+      primaryAmazonLink: createAmazonSearchUrl('womens white silk blouse'),
+      purchaseUrl: createAmazonSearchUrl('womens white silk blouse'),
+      amazonLinks: [{ text: 'Silk Blouse', url: createAmazonSearchUrl('womens white silk blouse') }]
+    },
+    { 
+      id: 'prod-3', 
+      name: 'Womens High-Rise Straight Jeans', 
+      brand: "Levi's",
+      category: 'Bottoms', 
+      description: 'Flattering cut that works for all occasions', 
+      priceRange: '$$', 
+      colors: ['Dark Indigo', 'Black'], 
+      searchTerms: ['womens high rise straight jeans', 'womens dark wash jeans'],
+      styling: 'Pair with heels for an elongating effect',
+      priority: 'Essential',
+      primaryAmazonLink: createAmazonSearchUrl('womens high rise straight jeans'),
+      purchaseUrl: createAmazonSearchUrl('womens high rise straight jeans'),
+      amazonLinks: [{ text: 'High Rise Jeans', url: createAmazonSearchUrl('womens high rise straight jeans') }]
+    },
+    { 
+      id: 'prod-4', 
+      name: 'Womens Leather Tote Bag', 
+      brand: 'Michael Kors',
+      category: 'Bags', 
+      description: 'Spacious professional bag for everyday', 
+      priceRange: '$$', 
+      colors: ['Black', 'Cognac'], 
+      searchTerms: ['womens leather tote bag', 'womens work bag leather'],
+      styling: 'Great for work and weekend',
+      priority: 'Essential',
+      primaryAmazonLink: createAmazonSearchUrl('womens leather tote bag'),
+      purchaseUrl: createAmazonSearchUrl('womens leather tote bag'),
+      amazonLinks: [{ text: 'Leather Tote', url: createAmazonSearchUrl('womens leather tote bag') }]
+    },
+    { 
+      id: 'prod-5', 
+      name: 'Womens Nude Heels', 
+      brand: 'Sam Edelman',
+      category: 'Footwear', 
+      description: 'Leg-lengthening classic pumps', 
+      priceRange: '$$', 
+      colors: ['Nude', 'Black'], 
+      searchTerms: ['womens nude pumps heels', 'womens nude high heels'],
+      styling: 'Creates a seamless leg line',
+      priority: 'Essential',
+      primaryAmazonLink: createAmazonSearchUrl('womens nude pumps heels'),
+      purchaseUrl: createAmazonSearchUrl('womens nude pumps heels'),
+      amazonLinks: [{ text: 'Nude Heels', url: createAmazonSearchUrl('womens nude pumps heels') }]
+    },
+    { 
+      id: 'prod-6', 
+      name: 'Womens Cashmere Sweater', 
+      brand: 'Everlane',
+      category: 'Tops', 
+      description: 'Luxuriously soft wardrobe staple', 
+      priceRange: '$$', 
+      colors: ['Cream', 'Gray', 'Black'], 
+      searchTerms: ['womens cashmere sweater', 'womens cream sweater'],
+      styling: 'Layer over blouses or wear alone',
+      priority: 'Recommended',
+      primaryAmazonLink: createAmazonSearchUrl('womens cashmere sweater'),
+      purchaseUrl: createAmazonSearchUrl('womens cashmere sweater'),
+      amazonLinks: [{ text: 'Cashmere Sweater', url: createAmazonSearchUrl('womens cashmere sweater') }]
+    },
+    { 
+      id: 'prod-7', 
+      name: 'Womens White Sneakers', 
+      brand: 'Veja',
+      category: 'Footwear', 
+      description: 'Chic casual sneakers for everyday', 
+      priceRange: '$$', 
+      colors: ['White'], 
+      searchTerms: ['womens white leather sneakers', 'womens minimalist sneakers'],
+      styling: 'Perfect with jeans, dresses, and skirts',
+      priority: 'Recommended',
+      primaryAmazonLink: createAmazonSearchUrl('womens white leather sneakers'),
+      purchaseUrl: createAmazonSearchUrl('womens white leather sneakers'),
+      amazonLinks: [{ text: 'White Sneakers', url: createAmazonSearchUrl('womens white leather sneakers') }]
+    },
+    { 
+      id: 'prod-8', 
+      name: 'Womens Gold Jewelry Set', 
+      brand: 'Gorjana',
+      category: 'Accessories', 
+      description: 'Delicate layering pieces for everyday elegance', 
+      priceRange: '$', 
+      colors: ['Gold', 'Silver'], 
+      searchTerms: ['womens gold jewelry set', 'womens delicate gold necklace'],
+      styling: 'Layer for a curated look',
+      priority: 'Recommended',
+      primaryAmazonLink: createAmazonSearchUrl('womens gold jewelry set delicate'),
+      purchaseUrl: createAmazonSearchUrl('womens gold jewelry set delicate'),
+      amazonLinks: [{ text: 'Gold Jewelry', url: createAmazonSearchUrl('womens gold jewelry set') }]
+    }
+  ];
+}
+
+export default { generateAIOutfitRecommendations, generateAIProductRecommendations };
