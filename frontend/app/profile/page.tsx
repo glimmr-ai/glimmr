@@ -1,0 +1,553 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import Card from '@/components/ui/Card';
+import Button from '@/components/ui/Button';
+import Badge from '@/components/ui/Badge';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
+
+interface UserProfile {
+  _id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+  stats?: {
+    totalSessions: number;
+    totalPhotos: number;
+    lastAnalysis: string;
+  };
+}
+
+interface StyleSession {
+  _id: string;
+  photos: string[];
+  analysis: {
+    gender?: string;
+    styleProfile?: string;
+    skinTone?: string;
+    seasonType?: string;
+    bodyType?: string;
+    confidence?: number;
+  };
+  recommendations?: {
+    outfits: any[];
+    products: any[];
+  };
+  createdAt: string;
+}
+
+export default function ProfilePage() {
+  const router = useRouter();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [sessions, setSessions] = useState<StyleSession[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>('overview');
+  const [isEditing, setIsEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    fetchUserData();
+  }, []);
+
+  const fetchUserData = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        router.push('/login');
+        return;
+      }
+
+      // Fetch user profile
+      const userResponse = await axios.get('http://localhost:5000/api/auth/me', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      setUser(userResponse.data.data.user);
+      setEditName(userResponse.data.data.user.name);
+
+      // Fetch analysis history
+      const sessionsResponse = await axios.get('http://localhost:5000/api/analysis/analyze', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      setSessions(sessionsResponse.data.data.sessions || []);
+
+    } catch (err: any) {
+      console.error('Failed to load profile:', err);
+      if (err.response?.status === 401) {
+        localStorage.removeItem('token');
+        router.push('/login');
+      } else {
+        setError(err.response?.data?.message || 'Failed to load profile');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleUpdateProfile = async () => {
+    if (!editName.trim()) return;
+    
+    setIsSaving(true);
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put('http://localhost:5000/api/auth/update', 
+        { name: editName },
+        { headers: { 'Authorization': `Bearer ${token}` } }
+      );
+      setUser(prev => prev ? { ...prev, name: editName } : null);
+      setIsEditing(false);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to update profile');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    if (!confirm('Are you sure you want to delete this analysis?')) return;
+    
+    try {
+      const token = localStorage.getItem('token');
+      await axios.delete(`http://localhost:5000/api/analysis/session/${sessionId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      setSessions(prev => prev.filter(s => s._id !== sessionId));
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to delete session');
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    router.push('/login');
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  };
+
+  const getStyleEmoji = (style?: string) => {
+    const emojis: Record<string, string> = {
+      'Classic': '👔',
+      'Romantic': '🌹',
+      'Dramatic': '✨',
+      'Natural': '🌿',
+      'Creative': '🎨',
+      'Minimalist': '⬜',
+      'Bohemian': '🌻',
+      'Sporty': '⚡',
+      'Elegant': '💎'
+    };
+    return emojis[style || ''] || '👗';
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <LoadingSpinner size="lg" />
+          <p className="mt-4 text-gray-600">Loading your profile...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <Card className="max-w-md w-full text-center p-8">
+          <div className="text-6xl mb-4">⚠️</div>
+          <h2 className="text-2xl font-semibold text-gray-900 mb-2">Error</h2>
+          <p className="text-gray-600 mb-6">{error}</p>
+          <Button onClick={() => router.push('/login')}>
+            Go to Login
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-5xl mx-auto">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-gray-900">My Profile</h1>
+          <p className="text-gray-600 mt-2">Manage your account and view your style history</p>
+        </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+            {error}
+            <button onClick={() => setError(null)} className="float-right font-bold">×</button>
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div className="bg-white rounded-xl shadow-sm p-2 mb-8 inline-flex gap-2">
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`px-6 py-2 rounded-lg font-medium transition-all ${
+              activeTab === 'overview'
+                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`px-6 py-2 rounded-lg font-medium transition-all ${
+              activeTab === 'history'
+                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            Style History
+            <span className="ml-2 bg-white/20 px-2 py-0.5 rounded-full text-xs">
+              {sessions.length}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`px-6 py-2 rounded-lg font-medium transition-all ${
+              activeTab === 'settings'
+                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            Settings
+          </button>
+        </div>
+
+        {/* Overview Tab */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {/* Profile Card */}
+            <Card className="p-6">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-3xl font-bold">
+                    {user?.name?.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-semibold text-gray-900">{user?.name}</h2>
+                    <p className="text-gray-600">{user?.email}</p>
+                    <p className="text-sm text-gray-500 mt-1">
+                      Member since {user?.createdAt ? formatDate(user.createdAt) : 'N/A'}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="secondary" onClick={() => setActiveTab('settings')}>
+                  Edit Profile
+                </Button>
+              </div>
+            </Card>
+
+            {/* Stats Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <Card className="p-6 text-center">
+                <div className="text-4xl font-bold text-purple-600">
+                  {user?.stats?.totalSessions || sessions.length}
+                </div>
+                <p className="text-gray-600 mt-2">Style Analyses</p>
+              </Card>
+              <Card className="p-6 text-center">
+                <div className="text-4xl font-bold text-pink-600">
+                  {user?.stats?.totalPhotos || sessions.reduce((acc, s) => acc + s.photos.length, 0)}
+                </div>
+                <p className="text-gray-600 mt-2">Photos Analyzed</p>
+              </Card>
+              <Card className="p-6 text-center">
+                <div className="text-4xl font-bold text-indigo-600">
+                  {sessions.filter(s => s.recommendations).length}
+                </div>
+                <p className="text-gray-600 mt-2">Outfit Plans</p>
+              </Card>
+            </div>
+
+            {/* Recent Analysis */}
+            {sessions.length > 0 && (
+              <Card className="p-6">
+                <h3 className="text-xl font-semibold text-gray-900 mb-4">Latest Style Profile</h3>
+                <div className="flex flex-wrap gap-4">
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">{getStyleEmoji(sessions[0].analysis?.styleProfile)}</span>
+                    <div>
+                      <p className="text-sm text-gray-500">Style Type</p>
+                      <p className="font-medium">{sessions[0].analysis?.styleProfile || 'N/A'}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">🎨</span>
+                    <div>
+                      <p className="text-sm text-gray-500">Season</p>
+                      <p className="font-medium">{sessions[0].analysis?.seasonType || 'N/A'}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">✨</span>
+                    <div>
+                      <p className="text-sm text-gray-500">Skin Tone</p>
+                      <p className="font-medium">{sessions[0].analysis?.skinTone || 'N/A'}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 pt-4 border-t border-gray-100">
+                  <Button 
+                    variant="secondary" 
+                    onClick={() => router.push(`/results/${sessions[0]._id}`)}
+                  >
+                    View Full Analysis →
+                  </Button>
+                </div>
+              </Card>
+            )}
+
+            {/* Quick Actions */}
+            <Card className="p-6">
+              <h3 className="text-xl font-semibold text-gray-900 mb-4">Quick Actions</h3>
+              <div className="flex flex-wrap gap-4">
+                <Button onClick={() => router.push('/analyze')}>
+                  New Style Analysis
+                </Button>
+                <Button variant="secondary" onClick={() => setActiveTab('history')}>
+                  View All History
+                </Button>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {/* History Tab */}
+        {activeTab === 'history' && (
+          <div className="space-y-6">
+            {sessions.length === 0 ? (
+              <Card className="p-12 text-center">
+                <div className="text-6xl mb-4">📸</div>
+                <h3 className="text-2xl font-semibold text-gray-900 mb-2">No Analyses Yet</h3>
+                <p className="text-gray-600 mb-6">
+                  Start your style journey by uploading your first photo!
+                </p>
+                <Button onClick={() => router.push('/analyze')}>
+                  Start Analysis
+                </Button>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {sessions.map((session) => (
+                  <Card key={session._id} className="overflow-hidden hover:shadow-lg transition-shadow">
+                    {/* Session Preview Image */}
+                    <div className="h-32 bg-gradient-to-br from-purple-100 to-pink-100 relative">
+                      {session.photos[0] && (
+                        <img 
+                          src={`http://localhost:5000${session.photos[0]}`}
+                          alt="Analysis photo"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      <div className="absolute top-2 right-2">
+                        <Badge variant={session.recommendations ? 'primary' : 'secondary'}>
+                          {session.recommendations ? 'Complete' : 'Pending'}
+                        </Badge>
+                      </div>
+                    </div>
+                    
+                    <div className="p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl">{getStyleEmoji(session.analysis?.styleProfile)}</span>
+                          <span className="font-semibold text-gray-900">
+                            {session.analysis?.styleProfile || 'Style'} Profile
+                          </span>
+                        </div>
+                        <span className="text-sm text-gray-500">
+                          {formatDate(session.createdAt)}
+                        </span>
+                      </div>
+                      
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {session.analysis?.gender && (
+                          <Badge variant="secondary" className="text-xs">
+                            {session.analysis.gender}
+                          </Badge>
+                        )}
+                        {session.analysis?.seasonType && (
+                          <Badge variant="secondary" className="text-xs">
+                            {session.analysis.seasonType}
+                          </Badge>
+                        )}
+                        {session.analysis?.skinTone && (
+                          <Badge variant="secondary" className="text-xs">
+                            {session.analysis.skinTone}
+                          </Badge>
+                        )}
+                      </div>
+
+                      {session.analysis?.confidence && (
+                        <div className="mb-4">
+                          <div className="flex justify-between text-sm mb-1">
+                            <span className="text-gray-600">Confidence</span>
+                            <span className="font-medium">{session.analysis.confidence}%</span>
+                          </div>
+                          <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div 
+                              className="bg-gradient-to-r from-purple-500 to-pink-500 h-2 rounded-full"
+                              style={{ width: `${session.analysis.confidence}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      
+                      <div className="flex gap-2">
+                        <Button 
+                          className="flex-1"
+                          onClick={() => router.push(`/results/${session._id}`)}
+                        >
+                          View Details
+                        </Button>
+                        <button
+                          onClick={() => handleDeleteSession(session._id)}
+                          className="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Delete"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Settings Tab */}
+        {activeTab === 'settings' && (
+          <div className="space-y-6">
+            {/* Profile Settings */}
+            <Card className="p-6">
+              <h3 className="text-xl font-semibold text-gray-900 mb-6">Profile Settings</h3>
+              
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Name
+                  </label>
+                  {isEditing ? (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                      />
+                      <Button onClick={handleUpdateProfile} disabled={isSaving}>
+                        {isSaving ? 'Saving...' : 'Save'}
+                      </Button>
+                      <Button variant="secondary" onClick={() => {
+                        setIsEditing(false);
+                        setEditName(user?.name || '');
+                      }}>
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-900">{user?.name}</span>
+                      <button
+                        onClick={() => setIsEditing(true)}
+                        className="text-purple-600 hover:text-purple-700 font-medium"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Email
+                  </label>
+                  <span className="text-gray-900">{user?.email}</span>
+                  <p className="text-sm text-gray-500 mt-1">Email cannot be changed</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Member Since
+                  </label>
+                  <span className="text-gray-900">{user?.createdAt ? formatDate(user.createdAt) : 'N/A'}</span>
+                </div>
+              </div>
+            </Card>
+
+            {/* Preferences */}
+            <Card className="p-6">
+              <h3 className="text-xl font-semibold text-gray-900 mb-6">Preferences</h3>
+              
+              <div className="space-y-4">
+                <div className="flex items-center justify-between py-3 border-b border-gray-100">
+                  <div>
+                    <p className="font-medium text-gray-900">Email Notifications</p>
+                    <p className="text-sm text-gray-500">Receive style tips and updates</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" className="sr-only peer" defaultChecked />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between py-3 border-b border-gray-100">
+                  <div>
+                    <p className="font-medium text-gray-900">Product Recommendations</p>
+                    <p className="text-sm text-gray-500">Show shopping suggestions</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" className="sr-only peer" defaultChecked />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                  </label>
+                </div>
+              </div>
+            </Card>
+
+            {/* Account Actions */}
+            <Card className="p-6">
+              <h3 className="text-xl font-semibold text-gray-900 mb-6">Account</h3>
+              
+              <div className="space-y-4">
+                <Button 
+                  variant="secondary" 
+                  onClick={handleLogout}
+                  className="w-full justify-center"
+                >
+                  Log Out
+                </Button>
+                
+                <button
+                  className="w-full py-2 text-red-600 hover:text-red-700 font-medium"
+                  onClick={() => {
+                    if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
+                      // Handle account deletion
+                      alert('Please contact support to delete your account.');
+                    }
+                  }}
+                >
+                  Delete Account
+                </button>
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
