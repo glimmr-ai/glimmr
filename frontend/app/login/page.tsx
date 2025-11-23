@@ -6,7 +6,7 @@ import Link from 'next/link';
 import axios from 'axios';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
-import { API_URL } from '@/lib/config';
+import { API_URL } from '@/lib/api-config';
 
 export default function RegisterPage() {
   const router = useRouter();
