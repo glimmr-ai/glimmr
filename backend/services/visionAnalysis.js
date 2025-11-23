@@ -477,7 +477,7 @@ export async function analyzeStyleWithAI(photoPaths) {
     // Parse and return
     if (responseText) {
       console.log(`\n✅ Got response from ${provider}`);
-      console.log('📝 Parsing response...');
+      console.log('📝 Parsing response...', responseText);
       
       const analysis = parseResponse(responseText);
       const normalized = validateAndNormalizeAnalysis(analysis);
