@@ -3,45 +3,115 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Input from '@/components/ui/Input';
-import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
 import axios from 'axios';
+import Card from '@/components/ui/Card';
+import Button from '@/components/ui/Button';
+import { API_URL } from '@/lib/config';
 
-export default function LoginPage() {
+export default function RegisterPage() {
   const router = useRouter();
   const [formData, setFormData] = useState({
+    name: '',
     email: '',
     password: '',
+    confirmPassword: ''
   });
+  const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-    setError(null);
+    setFormData(prev => ({
+      ...prev,
+      [e.target.name]: e.target.value
+    }));
+    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError(null);
+    setError('');
+
+    // Validate passwords match
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match');
+      setIsLoading(false);
+      return;
+    }
+
+    // Validate password strength
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters');
+      setIsLoading(false);
+      return;
+    }
 
     try {
-      // Direct axios call with full URL to ensure correct endpoint
-      const response = await axios.post('http://localhost:5000/api/auth/login', formData);
-      const { token, user } = response.data;
+      console.log('📝 Attempting registration...');
+      console.log('🌐 API URL:', API_URL);
+      
+      const response = await axios.post(`${API_URL}/api/auth/register`, {
+        name: formData.name,
+        email: formData.email,
+        password: formData.password
+      });
+      
+      // DEBUG: Log full response to see structure
+      console.log('📦 Full API response:', response.data);
+      
+      // Token is at response.data.data.token based on your backend
+      let token = null;
+      
+      if (response.data.data?.token) {
+        token = response.data.data.token;
+        console.log('✅ Token found at: response.data.data.token');
+      } else if (response.data.token) {
+        token = response.data.token;
+        console.log('✅ Token found at: response.data.token');
+      }
+      
+      // Validate token before storing
+      if (!token || token === 'undefined' || token === undefined) {
+        console.error('❌ No valid token in response!');
+        console.error('Response structure:', JSON.stringify(response.data, null, 2));
+        setError('Registration succeeded but no token received. Please try logging in.');
+        setIsLoading(false);
+        router.push('/login');
+        return;
+      }
 
+      // Validate token format (JWT should have 3 parts separated by dots)
+      const tokenParts = token.split('.');
+      if (tokenParts.length !== 3) {
+        console.error('❌ Invalid token format! Token:', token);
+        setError('Registration succeeded but invalid token. Please try logging in.');
+        setIsLoading(false);
+        router.push('/login');
+        return;
+      }
+
+      console.log('✅ Valid token received, length:', token.length);
+      
+      // Store the token
       localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(user));
-
+      
+      // Verify it was stored correctly
+      const storedToken = localStorage.getItem('token');
+      console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');
+      
+      // Redirect to analyze page
+      console.log('🚀 Redirecting to /analyze...');
       router.push('/analyze');
+      
     } catch (err: any) {
-      console.error('Login error:', err);
-      setError(err.response?.data?.message || 'Invalid email or password. Make sure your backend is running.');
+      console.error('❌ Registration error:', err);
+      console.error('Error response:', err.response?.data);
+      
+      if (err.response?.data?.message) {
+        setError(err.response.data.message);
+      } else {
+        setError('Registration failed. Please try again.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -50,95 +120,130 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <Card className="max-w-md w-full p-8">
+        {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Welcome Back
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+            Create Account
           </h1>
-          <p className="text-gray-600">
-            Sign in to continue your style journey
-          </p>
+          <p className="text-gray-600 mt-2">Start your personalized style journey</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-red-800 text-sm">{error}</p>
-            </div>
-          )}
+        {/* Error Alert */}
+        {error && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+            {error}
+          </div>
+        )}
 
-          <Input
-            label="Email"
-            type="email"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            placeholder="you@example.com"
-            required
-            autoComplete="email"
-          />
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div>
+            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
+              Full Name
+            </label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              required
+              value={formData.name}
+              onChange={handleChange}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+              placeholder="John Doe"
+            />
+          </div>
 
-          <Input
-            label="Password"
-            type="password"
-            name="password"
-            value={formData.password}
-            onChange={handleChange}
-            placeholder="••••••••"
-            required
-            autoComplete="current-password"
-          />
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
+              Email Address
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={formData.email}
+              onChange={handleChange}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+              placeholder="you@example.com"
+            />
+          </div>
 
-          <div className="flex items-center justify-between">
-            <div className="flex items-center">
-              <input
-                id="remember-me"
-                name="remember-me"
-                type="checkbox"
-                className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
-              />
-              <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-700">
-                Remember me
-              </label>
-            </div>
+          <div>
+            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
+              Password
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={formData.password}
+              onChange={handleChange}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+              placeholder="••••••••"
+            />
+            <p className="text-xs text-gray-500 mt-1">Must be at least 6 characters</p>
+          </div>
 
-            <div className="text-sm">
-              <a href="#" className="font-medium text-purple-600 hover:text-purple-500">
-                Forgot password?
-              </a>
-            </div>
+          <div>
+            <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
+              Confirm Password
+            </label>
+            <input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={formData.confirmPassword}
+              onChange={handleChange}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+              placeholder="••••••••"
+            />
+          </div>
+
+          <div className="flex items-start">
+            <input
+              id="terms"
+              name="terms"
+              type="checkbox"
+              required
+              className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded mt-0.5"
+            />
+            <label htmlFor="terms" className="ml-2 block text-sm text-gray-700">
+              I agree to the{' '}
+              <Link href="/terms" className="text-purple-600 hover:text-purple-700">
+                Terms of Service
+              </Link>{' '}
+              and{' '}
+              <Link href="/privacy" className="text-purple-600 hover:text-purple-700">
+                Privacy Policy
+              </Link>
+            </label>
           </div>
 
           <Button
             type="submit"
-            variant="primary"
+            className="w-full py-3"
             disabled={isLoading}
             isLoading={isLoading}
-            className="w-full"
           >
-            {isLoading ? 'Signing in...' : 'Sign In'}
+            {isLoading ? 'Creating Account...' : 'Create Account'}
           </Button>
         </form>
 
-        <div className="mt-6">
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-300"></div>
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-white text-gray-500">
-                New to Glimmr?
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-6 text-center">
-            <Link
-              href="/register"
-              className="font-medium text-purple-600 hover:text-purple-500"
-            >
-              Create an account
+        {/* Footer */}
+        <div className="mt-6 text-center">
+          <p className="text-gray-600">
+            Already have an account?{' '}
+            <Link href="/login" className="text-purple-600 hover:text-purple-700 font-medium">
+              Sign in
             </Link>
-          </div>
+          </p>
         </div>
       </Card>
     </div>
