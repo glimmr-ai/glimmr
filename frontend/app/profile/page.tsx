@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { getApiUrl } from '@/lib/api-config';
 
 interface UserProfile {
   _id: string;
@@ -62,14 +63,14 @@ export default function ProfilePage() {
       }
 
       // Fetch user profile
-      const userResponse = await axios.get('http://localhost:5000/api/auth/me', {
+      const userResponse = await axios.get(getApiUrl('auth/me'), {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       setUser(userResponse.data.data.user);
       setEditName(userResponse.data.data.user.name);
 
       // Fetch analysis history
-      const sessionsResponse = await axios.get('http://localhost:5000/api/analysis/analyze', {
+      const sessionsResponse = await axios.get(getApiUrl('user/sessions'), {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       setSessions(sessionsResponse.data.data.sessions || []);
@@ -93,7 +94,7 @@ export default function ProfilePage() {
     setIsSaving(true);
     try {
       const token = localStorage.getItem('token');
-      await axios.put('http://localhost:5000/api/auth/update', 
+      await axios.put(getApiUrl('auth/update'), 
         { name: editName },
         { headers: { 'Authorization': `Bearer ${token}` } }
       );
@@ -111,7 +112,7 @@ export default function ProfilePage() {
     
     try {
       const token = localStorage.getItem('token');
-      await axios.delete(`http://localhost:5000/api/analysis/session/${sessionId}`, {
+      await axios.delete(getApiUrl(`analysis/session/${sessionId}`), {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       setSessions(prev => prev.filter(s => s._id !== sessionId));
@@ -349,7 +350,7 @@ export default function ProfilePage() {
                     <div className="h-32 bg-gradient-to-br from-purple-100 to-pink-100 relative">
                       {session.photos[0] && (
                         <img 
-                          src={`http://localhost:5000${session.photos[0]}`}
+                          src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || ''}${session.photos[0]}`}
                           alt="Analysis photo"
                           className="w-full h-full object-cover"
                         />

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
+import { getApiUrl } from '@/lib/api-config';
 
 // Import components
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
@@ -102,7 +103,7 @@ export default function ResultsPage() {
   const fetchSessionResults = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await axios.get(`http://localhost:5000/api/analysis/session/${sessionId}`, {
+      const response = await axios.get(getApiUrl(`analysis/session/${sessionId}`), {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -123,7 +124,7 @@ export default function ResultsPage() {
       console.log('Generating recommendations for session:', sessionId);
       
       const response = await axios.post(
-        `http://localhost:5000/api/recommendations/generate/${sessionId}`,
+        getApiUrl(`recommendations/generate/${sessionId}`),
         {},
         {
           headers: {
@@ -190,7 +191,7 @@ export default function ResultsPage() {
         </Card>
       </div>
     );
-  }
+  }      
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">

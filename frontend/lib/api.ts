@@ -1,7 +1,9 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 
-// IMPORTANT: Make sure this URL ends with /api
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+// IMPORTANT: `NEXT_PUBLIC_API_URL` should be the API host (e.g. http://localhost:5001)
+// We'll ensure the axios baseURL always points to the /api namespace.
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+const API_URL = BASE_URL.replace(/\/$/, '') + '/api';
 
 // Create axios instance
 export const api: AxiosInstance = axios.create({

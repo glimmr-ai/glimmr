@@ -23,6 +23,8 @@ dump.rdb
 # Logs
 logs
 *.log
+nohup.out
+*.out
 
 # Uploads (user generated content)
 uploads/

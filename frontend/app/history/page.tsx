@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import { getApiUrl } from '@/lib/api-config';
 
 interface StyleSession {
   _id: string;
@@ -43,7 +44,7 @@ export default function HistoryPage() {
   const fetchHistory = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await axios.get('http://localhost:5000/api/user/sessions', {
+      const response = await axios.get(getApiUrl('user/sessions'), {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -122,7 +123,7 @@ export default function HistoryPage() {
                 <div className="aspect-video bg-gradient-to-br from-purple-100 to-pink-100 relative">
                   {session.photos && session.photos.length > 0 ? (
                     <img
-                      src={`http://localhost:5000${session.photos[0]}`}
+                      src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || ''}${session.photos[0]}`}
                       alt="Session preview"
                       className="w-full h-full object-cover"
                       onError={(e) => {

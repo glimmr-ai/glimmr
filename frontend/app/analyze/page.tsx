@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import PhotoUpload from '@/components/upload/PhotoUpload';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import { getApiUrl } from '@/lib/api-config';
 
 export default function AnalyzePage() {
   const router = useRouter();
@@ -57,7 +58,7 @@ export default function AnalyzePage() {
       console.log('📤 Uploading', uploadedPhotos.length, 'photos...');
       console.log('🔑 Using token:', token.substring(0, 20) + '...');
       
-      const response = await axios.post('http://localhost:5000/api/analysis/analyze', formData, {
+      const response = await axios.post(getApiUrl('analysis/analyze'), formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
           'Authorization': `Bearer ${token}`
