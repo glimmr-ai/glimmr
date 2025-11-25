@@ -34,6 +34,9 @@ app.options('*', cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
+// Serve static files from uploads directory
+app.use('/uploads', express.static('uploads'));
+
 // Request logging middleware (helpful for debugging)
 app.use((req, res, next) => {
   console.log(`${req.method} ${req.path}`);

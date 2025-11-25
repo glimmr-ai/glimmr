@@ -274,6 +274,28 @@ export default function ResultsPage() {
         {/* Analysis Tab Content */}
         {activeTab === 'analysis' && (
           <div className="space-y-8">
+            {/* Analyzed Photos */}
+            {sessionData.photos && sessionData.photos.length > 0 && (
+              <Card className="p-6">
+                <h2 className="text-2xl font-semibold text-gray-900 mb-4">Your Photos</h2>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {sessionData.photos.map((photo, index) => (
+                    <div key={index} className="aspect-square rounded-lg overflow-hidden border-2 border-gray-200 hover:border-purple-400 transition-colors">
+                      <img
+                        src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || 'http://localhost:5001'}${photo}`}
+                        alt={`Analyzed photo ${index + 1}`}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = 'none';
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
             {/* Style Profile Card */}
             <Card className="p-6">
               <h2 className="text-2xl font-semibold text-gray-900 mb-6">Your Style Profile</h2>
