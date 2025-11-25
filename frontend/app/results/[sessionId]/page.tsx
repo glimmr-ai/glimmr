@@ -10,6 +10,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import Toast from '@/components/ui/Toast';
 
 interface StyleAnalysis {
   dominantColors: string[];
@@ -93,6 +94,7 @@ export default function ResultsPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'analysis' | 'outfits' | 'products'>('analysis');
   const [isGeneratingRecommendations, setIsGeneratingRecommendations] = useState(false);
+  const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
   useEffect(() => {
     if (sessionId) {
@@ -135,10 +137,12 @@ export default function ResultsPage() {
       console.log('Recommendations response:', response.data);
       setSessionData(response.data.data.session);
       setActiveTab('outfits');
+      setToast({ message: 'Recommendations generated successfully!', type: 'success' });
     } catch (err: any) {
       console.error('Failed to generate recommendations:', err);
       console.error('Error response:', err.response?.data);
       setError(err.response?.data?.message || 'Failed to generate recommendations');
+      setToast({ message: 'Failed to generate recommendations. Please try again.', type: 'error' });
     } finally {
       setIsGeneratingRecommendations(false);
     }
@@ -194,16 +198,24 @@ export default function ResultsPage() {
   }      
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h1 className="text-4xl font-bold text-gray-900">
-              Your Style Analysis
-            </h1>
-            <Button variant="secondary" onClick={handleNewAnalysis}>
-              New Analysis
+    <>
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto">
+          {/* Header */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <h1 className="text-4xl font-bold text-gray-900">
+                Your Style Analysis
+              </h1>
+              <Button variant="secondary" onClick={handleNewAnalysis}>
+                New Analysis
             </Button>
           </div>
           <p className="text-gray-600">
@@ -482,15 +494,26 @@ export default function ResultsPage() {
                 <h3 className="text-2xl font-semibold text-gray-900 mb-2">
                   No Outfit Recommendations Yet
                 </h3>
-                <p className="text-gray-600 mb-6">
+                <p className="text-gray-600 mb-4">
                   Generate personalized outfit recommendations based on your style analysis
                 </p>
+                {isGeneratingRecommendations && (
+                  <div className="mb-6 bg-purple-50 border border-purple-200 rounded-lg p-4 max-w-md mx-auto">
+                    <div className="flex items-center justify-center gap-2 mb-2">
+                      <LoadingSpinner size="sm" />
+                      <span className="text-purple-900 font-medium">Creating your recommendations...</span>
+                    </div>
+                    <p className="text-sm text-purple-700">
+                      Our AI is curating outfits and products just for you. This may take 30-45 seconds.
+                    </p>
+                  </div>
+                )}
                 <Button
                   onClick={handleGenerateRecommendations}
                   disabled={isGeneratingRecommendations}
                   isLoading={isGeneratingRecommendations}
                 >
-                  Generate Recommendations
+                  {isGeneratingRecommendations ? 'Generating...' : 'Generate Recommendations'}
                 </Button>
               </Card>
             )}
@@ -617,5 +640,6 @@ export default function ResultsPage() {
         )}
       </div>
     </div>
+    </>
   );
 }

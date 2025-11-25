@@ -10,6 +10,8 @@ import { getApiUrl } from '@/lib/api-config';
 export default function AnalyzePage() {
   const router = useRouter();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [analysisStage, setAnalysisStage] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [uploadedPhotos, setUploadedPhotos] = useState<File[]>([]);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
@@ -40,6 +42,8 @@ export default function AnalyzePage() {
     }
 
     setIsAnalyzing(true);
+    setUploadProgress(0);
+    setAnalysisStage('Uploading photos...');
     setError(null);
 
     try {
@@ -63,13 +67,24 @@ export default function AnalyzePage() {
           'Content-Type': 'multipart/form-data',
           'Authorization': `Bearer ${token}`
         },
+        onUploadProgress: (progressEvent) => {
+          const progress = progressEvent.total 
+            ? Math.round((progressEvent.loaded * 100) / progressEvent.total)
+            : 0;
+          setUploadProgress(progress);
+          if (progress === 100) {
+            setAnalysisStage('Processing images...');
+          }
+        }
       });
 
+      setAnalysisStage('Analyzing your style...');
       console.log('✅ Analysis response:', response.data);
 
       const sessionId = response.data.data?.sessionId;
       if (sessionId) {
-        router.push(`/results/${sessionId}`);
+        setAnalysisStage('Complete! Redirecting...');
+        setTimeout(() => router.push(`/results/${sessionId}`), 500);
       } else {
         throw new Error('No session ID received');
       }
@@ -87,6 +102,8 @@ export default function AnalyzePage() {
       }
     } finally {
       setIsAnalyzing(false);
+      setUploadProgress(0);
+      setAnalysisStage('');
     }
   };
 
@@ -150,6 +167,29 @@ export default function AnalyzePage() {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {isAnalyzing && (
+            <div className="mt-6 bg-purple-50 border border-purple-200 rounded-lg p-6">
+              <div className="flex items-center gap-3 mb-3">
+                <LoadingSpinner size="sm" />
+                <span className="font-medium text-purple-900">{analysisStage}</span>
+              </div>
+              {uploadProgress > 0 && uploadProgress < 100 && (
+                <div className="w-full bg-purple-200 rounded-full h-2">
+                  <div 
+                    className="bg-gradient-to-r from-purple-600 to-pink-600 h-2 rounded-full transition-all duration-300"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              )}
+              {uploadProgress === 100 && (
+                <div className="flex items-center gap-2 text-sm text-purple-700">
+                  <span className="animate-pulse">⏳</span>
+                  <span>This may take 30-60 seconds...</span>
+                </div>
+              )}
             </div>
           )}
 

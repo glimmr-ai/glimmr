@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import Toast from '@/components/ui/Toast';
 import { getApiUrl } from '@/lib/api-config';
 
 interface UserProfile {
@@ -49,6 +50,7 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
   useEffect(() => {
     fetchUserData();
@@ -100,8 +102,10 @@ export default function ProfilePage() {
       );
       setUser(prev => prev ? { ...prev, name: editName } : null);
       setIsEditing(false);
+      setToast({ message: 'Profile updated successfully!', type: 'success' });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to update profile');
+      setToast({ message: 'Failed to update profile', type: 'error' });
     } finally {
       setIsSaving(false);
     }
@@ -176,7 +180,15 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+    <>
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -547,5 +559,6 @@ export default function ProfilePage() {
         )}
       </div>
     </div>
+    </>
   );
 }
