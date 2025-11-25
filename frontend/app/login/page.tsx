@@ -8,13 +8,11 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { API_URL } from '@/lib/api-config';
 
-export default function RegisterPage() {
+export default function LoginPage() {
   const router = useRouter();
   const [formData, setFormData] = useState({
-    name: '',
     email: '',
-    password: '',
-    confirmPassword: ''
+    password: ''
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -32,26 +30,18 @@ export default function RegisterPage() {
     setIsLoading(true);
     setError('');
 
-    // Validate passwords match
-    if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match');
-      setIsLoading(false);
-      return;
-    }
-
-    // Validate password strength
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
+    // Validate fields
+    if (!formData.email || !formData.password) {
+      setError('Please enter both email and password');
       setIsLoading(false);
       return;
     }
 
     try {
-      console.log('📝 Attempting registration...');
+      console.log('📝 Attempting login...');
       console.log('🌐 API URL:', API_URL);
       
-      const response = await axios.post(`${API_URL}/api/auth/register`, {
-        name: formData.name,
+      const response = await axios.post(`${API_URL}/api/auth/login`, {
         email: formData.email,
         password: formData.password
       });
@@ -95,6 +85,12 @@ export default function RegisterPage() {
       // Store the token
       localStorage.setItem('token', token);
       
+      // Store user data
+      if (response.data.data?.user) {
+        localStorage.setItem('user', JSON.stringify(response.data.data.user));
+        console.log('✅ User data stored:', response.data.data.user.name);
+      }
+      
       // Verify it was stored correctly
       const storedToken = localStorage.getItem('token');
       console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');
@@ -123,9 +119,9 @@ export default function RegisterPage() {
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-            Create Account
+            Welcome Back
           </h1>
-          <p className="text-gray-600 mt-2">Start your personalized style journey</p>
+          <p className="text-gray-600 mt-2">Sign in to your account</p>
         </div>
 
         {/* Error Alert */}
@@ -137,23 +133,6 @@ export default function RegisterPage() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
-              Full Name
-            </label>
-            <input
-              id="name"
-              name="name"
-              type="text"
-              autoComplete="name"
-              required
-              value={formData.name}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-              placeholder="John Doe"
-            />
-          </div>
-
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
               Email Address
@@ -179,51 +158,13 @@ export default function RegisterPage() {
               id="password"
               name="password"
               type="password"
-              autoComplete="new-password"
+              autoComplete="current-password"
               required
               value={formData.password}
               onChange={handleChange}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
               placeholder="••••••••"
             />
-            <p className="text-xs text-gray-500 mt-1">Must be at least 6 characters</p>
-          </div>
-
-          <div>
-            <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
-              Confirm Password
-            </label>
-            <input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-              placeholder="••••••••"
-            />
-          </div>
-
-          <div className="flex items-start">
-            <input
-              id="terms"
-              name="terms"
-              type="checkbox"
-              required
-              className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded mt-0.5"
-            />
-            <label htmlFor="terms" className="ml-2 block text-sm text-gray-700">
-              I agree to the{' '}
-              <Link href="/terms" className="text-purple-600 hover:text-purple-700">
-                Terms of Service
-              </Link>{' '}
-              and{' '}
-              <Link href="/privacy" className="text-purple-600 hover:text-purple-700">
-                Privacy Policy
-              </Link>
-            </label>
           </div>
 
           <Button
@@ -232,16 +173,16 @@ export default function RegisterPage() {
             disabled={isLoading}
             isLoading={isLoading}
           >
-            {isLoading ? 'Creating Account...' : 'Create Account'}
+            {isLoading ? 'Signing In...' : 'Sign In'}
           </Button>
         </form>
 
         {/* Footer */}
         <div className="mt-6 text-center">
           <p className="text-gray-600">
-            Already have an account?{' '}
-            <Link href="/login" className="text-purple-600 hover:text-purple-700 font-medium">
-              Sign in
+            Don't have an account?{' '}
+            <Link href="/register" className="text-purple-600 hover:text-purple-700 font-medium">
+              Sign up
             </Link>
           </p>
         </div>

@@ -95,6 +95,12 @@ export default function RegisterPage() {
       // Store the token
       localStorage.setItem('token', token);
       
+      // Store user data
+      if (response.data.data?.user) {
+        localStorage.setItem('user', JSON.stringify(response.data.data.user));
+        console.log('✅ User data stored:', response.data.data.user.name);
+      }
+      
       // Verify it was stored correctly
       const storedToken = localStorage.getItem('token');
       console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');

@@ -12,20 +12,44 @@ export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   useEffect(() => {
-    // Check authentication status
-    const token = localStorage.getItem('token');
-    const user = localStorage.getItem('user');
-    
-    setIsAuthenticated(!!token);
-    
-    if (user) {
+    const fetchUserData = async () => {
+      const token = localStorage.getItem('token');
+      setIsAuthenticated(!!token);
+      
+      if (!token) return;
+      
+      // Try to get user from localStorage first
+      const userStr = localStorage.getItem('user');
+      if (userStr) {
+        try {
+          const userData = JSON.parse(userStr);
+          setUserName(userData.name || 'User');
+          return;
+        } catch (e) {
+          // Fall through to API fetch
+        }
+      }
+      
+      // If not in localStorage, fetch from API
       try {
-        const userData = JSON.parse(user);
-        setUserName(userData.name || 'User');
-      } catch (e) {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/auth/me`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          if (data.data?.user) {
+            setUserName(data.data.user.name || 'User');
+            localStorage.setItem('user', JSON.stringify(data.data.user));
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch user data:', error);
         setUserName('User');
       }
-    }
+    };
+    
+    fetchUserData();
   }, [pathname]);
 
   const handleLogout = () => {
@@ -41,10 +65,8 @@ export default function Header() {
   }
 
   const navLinks = [
-    { href: '/', label: 'Home', icon: '🏠' },
     { href: '/analyze', label: 'Analyze', icon: '✨' },
     { href: '/history', label: 'History', icon: '📚' },
-    { href: '/profile', label: 'Profile', icon: '👤' },
   ];
 
   const isActive = (href: string) => {
@@ -57,7 +79,7 @@ export default function Header() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+          <Link href={isAuthenticated ? '/analyze' : '/'} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <span className="text-2xl">✨</span>
             <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
               Glimmr
@@ -90,29 +112,11 @@ export default function Header() {
               <div className="relative">
                 <button
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors"
+                  className="flex items-center gap-2 p-1 rounded-lg hover:bg-gray-100 transition-colors"
                 >
-                  <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-semibold">
+                  <div className="w-9 h-9 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-semibold text-sm">
                     {userName.charAt(0).toUpperCase()}
                   </div>
-                  <span className="hidden md:block text-gray-700 font-medium">
-                    {userName}
-                  </span>
-                  <svg
-                    className={`w-4 h-4 text-gray-500 transition-transform ${
-                      isMenuOpen ? 'rotate-180' : ''
-                    }`}
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 9l-7 7-7-7"
-                    />
-                  </svg>
                 </button>
 
                 {/* Dropdown Menu */}
