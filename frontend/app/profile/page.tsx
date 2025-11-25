@@ -94,7 +94,7 @@ export default function ProfilePage() {
     setIsSaving(true);
     try {
       const token = localStorage.getItem('token');
-      await axios.put(getApiUrl('auth/update'), 
+      await axios.put(getApiUrl('user/profile'), 
         { name: editName },
         { headers: { 'Authorization': `Bearer ${token}` } }
       );
@@ -536,13 +536,10 @@ export default function ProfilePage() {
                 <button
                   className="w-full py-2 text-red-600 hover:text-red-700 font-medium"
                   onClick={() => {
-                    if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
-                      // Handle account deletion
-                      alert('Please contact support to delete your account.');
-                    }
+                    alert('To request account deletion per CCPA, please contact support@glimmr.com with your registered email address.');
                   }}
                 >
-                  Delete Account
+                  Request Account Deletion
                 </button>
               </div>
             </Card>

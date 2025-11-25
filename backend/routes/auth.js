@@ -49,7 +49,8 @@ router.post('/register', async (req, res) => {
         user: {
           id: user._id,
           email: user.email,
-          name: user.profile.name
+          name: user.profile.name,
+          createdAt: user.createdAt
         }
       }
     });
@@ -109,7 +110,8 @@ router.post('/login', async (req, res) => {
         user: {
           id: user._id,
           email: user.email,
-          name: user.profile?.name || user.email.split('@')[0]
+          name: user.profile?.name || user.email.split('@')[0],
+          createdAt: user.createdAt
         }
       }
     });
@@ -154,7 +156,8 @@ router.get('/me', async (req, res) => {
         user: {
           id: user._id,
           email: user.email,
-          name: user.profile?.name || user.email.split('@')[0]
+          name: user.profile?.name || user.email.split('@')[0],
+          createdAt: user.createdAt
         }
       }
     });
