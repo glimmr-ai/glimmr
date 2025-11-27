@@ -294,6 +294,107 @@ router.get('/costs', authenticateAdmin, async (req, res) => {
   }
 });
 
+// GET /api/admin/providers - Get AI provider configurations
+router.get('/providers', authenticateAdmin, async (req, res) => {
+  try {
+    const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
+    
+    // Initialize defaults if none exist
+    const count = await AIProviderConfig.countDocuments();
+    if (count === 0) {
+      await AIProviderConfig.initializeDefaults();
+    }
+    
+    const providers = await AIProviderConfig.find()
+      .sort({ priority: -1, costPerRequest: 1 });
+
+    res.json({
+      success: true,
+      data: { providers }
+    });
+  } catch (error) {
+    console.error('Get providers error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get providers: ' + error.message
+    });
+  }
+});
+
+// PUT /api/admin/providers/:provider - Update provider configuration
+router.put('/providers/:provider', authenticateAdmin, async (req, res) => {
+  try {
+    const { provider } = req.params;
+    const { enabled, priority, costPerRequest, notes, models } = req.body;
+    
+    const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
+    
+    const updateData = {};
+    if (typeof enabled === 'boolean') updateData.enabled = enabled;
+    if (typeof priority === 'number') updateData.priority = priority;
+    if (typeof costPerRequest === 'number') updateData.costPerRequest = costPerRequest;
+    if (notes !== undefined) updateData.notes = notes;
+    if (models) updateData.models = models;
+    updateData.updatedAt = new Date();
+
+    const config = await AIProviderConfig.findOneAndUpdate(
+      { provider },
+      { $set: updateData },
+      { new: true }
+    );
+
+    if (!config) {
+      return res.status(404).json({
+        success: false,
+        message: 'Provider not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: { provider: config },
+      message: `${config.displayName} updated successfully`
+    });
+  } catch (error) {
+    console.error('Update provider error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update provider: ' + error.message
+    });
+  }
+});
+
+// POST /api/admin/providers/reset - Reset provider stats
+router.post('/providers/reset', authenticateAdmin, async (req, res) => {
+  try {
+    const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
+    
+    await AIProviderConfig.updateMany(
+      {},
+      {
+        $set: {
+          'stats.totalRequests': 0,
+          'stats.successfulRequests': 0,
+          'stats.failedRequests': 0,
+          'stats.totalCost': 0,
+          'stats.avgResponseTime': 0
+        }
+      }
+    );
+
+    res.json({
+      success: true,
+      message: 'Provider stats reset successfully'
+    });
+  } catch (error) {
+    console.error('Reset stats error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to reset stats: ' + error.message
+    });
+  }
+});
+
 // POST /api/admin/set-role - Update user role
 router.post('/set-role', authenticateAdmin, async (req, res) => {
   try {

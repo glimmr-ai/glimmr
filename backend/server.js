@@ -84,6 +84,23 @@ try {
 export { redisClient };
 
 // ========================================
+// INITIALIZE AI PROVIDERS
+// ========================================
+
+// Initialize AI provider configurations
+async function initializeAIProviders() {
+  try {
+    const AIProviderConfig = (await import('./models/AIProviderConfig.js')).default;
+    await AIProviderConfig.initializeDefaults();
+  } catch (error) {
+    console.error('⚠️  Failed to initialize AI providers:', error.message);
+  }
+}
+
+// Initialize on startup
+initializeAIProviders();
+
+// ========================================
 // ROUTES
 // ========================================
 
