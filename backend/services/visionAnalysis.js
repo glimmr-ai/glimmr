@@ -11,6 +11,32 @@ let openaiClient = null;
 let openaiChecked = false;
 let anthropicClient = null;
 let anthropicChecked = false;
+let geminiClient = null;
+let geminiChecked = false;
+
+/**
+ * Get Gemini client
+ */
+async function getGeminiClient() {
+  if (geminiChecked) return geminiClient;
+  geminiChecked = true;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    console.log('   ⚠️ GEMINI_API_KEY not found');
+    return null;
+  }
+
+  try {
+    const { GoogleGenerativeAI } = await import('@google/generative-ai');
+    geminiClient = new GoogleGenerativeAI(apiKey);
+    console.log('   ✅ Gemini client initialized');
+    return geminiClient;
+  } catch (error) {
+    console.error('   ❌ Gemini init failed:', error.message);
+    return null;
+  }
+}
 
 /**
  * Get Perplexity API key
@@ -153,6 +179,50 @@ Return your response as valid JSON ONLY (no markdown, no explanation, no code bl
 }
 
 CRITICAL: Return ONLY the JSON object, no other text.`;
+}
+
+/**
+ * Call Google Gemini API for vision analysis
+ */
+async function callGemini(images) {
+  const client = await getGeminiClient();
+  if (!client) return null;
+
+  console.log('🤖 Calling Google Gemini API...');
+
+  const models = ['gemini-2.0-flash-exp', 'gemini-1.5-flash', 'gemini-1.5-pro'];
+
+  for (const modelName of models) {
+    try {
+      console.log(`   Trying model: ${modelName}...`);
+
+      const model = client.getGenerativeModel({ model: modelName });
+
+      // Prepare image parts for Gemini
+      const imageParts = images.map(img => ({
+        inlineData: {
+          data: img.base64,
+          mimeType: img.mediaType
+        }
+      }));
+
+      const result = await model.generateContent([
+        ...imageParts,
+        getAnalysisPrompt()
+      ]);
+
+      const response = await result.response;
+      const text = response.text();
+      
+      console.log(`   ✅ ${modelName} worked!`);
+      return text;
+    } catch (error) {
+      console.log(`   ❌ ${modelName} error:`, error.message);
+      continue;
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -433,46 +503,98 @@ function getFallbackAnalysis() {
 }
 
 /**
- * Main function: Analyze photos using AI (Perplexity → OpenAI → Claude → Fallback)
- * Cost optimized: Perplexity Pro ($0.005/req) → OpenAI ($0.01/req) → Claude ($0.02/req)
+ * Main function: Analyze photos using AI with dynamic provider selection
+ * Uses database configuration for provider priority and availability
  */
 export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = null) {
   console.log('\n🎨 === Starting Style Analysis ===');
   console.log('Photos to analyze:', photoPaths.length);
-  console.log('Priority: 1) Perplexity Sonar-Pro → 2) OpenAI GPT-4o → 3) Claude Sonnet → 4) Fallback\n');
 
   const startTime = Date.now();
   let responseText = null;
   let provider = null;
+  let providerConfig = null;
 
   try {
+    // Load AI provider configurations from database
+    const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
+    const activeProviders = await AIProviderConfig.getActiveProviders();
+    
+    if (activeProviders.length > 0) {
+      console.log('📋 Active providers:', activeProviders.map(p => `${p.displayName} (${p.isFree ? 'FREE' : '$' + p.costPerRequest})`).join(', '));
+    } else {
+      console.log('⚠️  No active providers configured, using defaults');
+    }
+
     // Prepare images
     console.log('📸 Preparing images...');
     const images = await prepareImages(photoPaths);
     console.log(`✅ ${images.length} images prepared\n`);
 
-    // Try Perplexity first (Priority 1) - CHEAPEST with Pro subscription ($0.005/req)
-    console.log('🔷 Trying Priority 1: Perplexity Sonar-Pro (Most Cost Effective)...');
-    responseText = await callPerplexity(images);
-    if (responseText) {
-      provider = 'Perplexity Pro';
-    }
+    // Try providers in priority order from database
+    for (const config of activeProviders) {
+      if (responseText) break;
 
-    // Try OpenAI second (Priority 2) - High quality backup ($0.01-0.02/req)
-    if (!responseText) {
-      console.log('\n🔷 Trying Priority 2: OpenAI GPT-4 Vision...');
-      responseText = await callOpenAI(images);
-      if (responseText) {
-        provider = 'OpenAI';
+      console.log(`\n🔷 Trying: ${config.displayName} (Priority: ${config.priority}, Cost: ${config.isFree ? 'FREE' : '$' + config.costPerRequest})...`);
+      
+      try {
+        switch (config.provider) {
+          case 'gemini':
+            responseText = await callGemini(images);
+            if (responseText) {
+              provider = config.displayName;
+              providerConfig = config;
+            }
+            break;
+          case 'perplexity':
+            responseText = await callPerplexity(images);
+            if (responseText) {
+              provider = config.displayName;
+              providerConfig = config;
+            }
+            break;
+          case 'openai':
+            responseText = await callOpenAI(images);
+            if (responseText) {
+              provider = config.displayName;
+              providerConfig = config;
+            }
+            break;
+          case 'anthropic':
+            responseText = await callClaude(images);
+            if (responseText) {
+              provider = config.displayName;
+              providerConfig = config;
+            }
+            break;
+        }
+      } catch (error) {
+        console.log(`   ❌ ${config.displayName} failed:`, error.message);
       }
     }
 
-    // Try Claude third (Priority 3) - BACKUP (if user has credits, $0.015-0.025/req)
-    if (!responseText) {
-      console.log('\n🔷 Trying Priority 3: Claude Vision...');
-      responseText = await callClaude(images);
-      if (responseText) {
-        provider = 'Claude';
+    // Fallback to hardcoded order if no database config
+    if (!responseText && activeProviders.length === 0) {
+      console.log('\n🔷 Trying Gemini (Free Tier)...');
+      responseText = await callGemini(images);
+      if (responseText) provider = 'Google Gemini';
+
+      if (!responseText) {
+        console.log('\n🔷 Trying Perplexity Sonar-Pro...');
+        responseText = await callPerplexity(images);
+        if (responseText) provider = 'Perplexity Pro';
+      }
+
+      if (!responseText) {
+        console.log('\n🔷 Trying OpenAI GPT-4 Vision...');
+        responseText = await callOpenAI(images);
+        if (responseText) provider = 'OpenAI';
+      }
+
+      if (!responseText) {
+        console.log('\n🔷 Trying Claude Vision...');
+        responseText = await callClaude(images);
+        if (responseText) provider = 'Claude';
       }
     }
 
@@ -491,16 +613,11 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
       }
       
       // Calculate estimated cost
-      const costs = {
-        'Perplexity Pro': 0.005,
-        'OpenAI': 0.015,
-        'Claude': 0.020
-      };
-      const estimatedCost = costs[provider] || 0;
+      const estimatedCost = providerConfig ? providerConfig.costPerRequest : 0;
       
       console.log('\n✅ Analysis complete!');
       console.log('   Provider:', provider);
-      console.log('   Estimated Cost: $' + estimatedCost.toFixed(4));
+      console.log('   Cost:', providerConfig?.isFree ? 'FREE' : '$' + estimatedCost.toFixed(4));
       console.log('   Response Time:', responseTime + 'ms');
       console.log('   Gender:', normalized.gender);
       console.log('   Style:', normalized.styleProfile);
@@ -508,6 +625,19 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
       console.log('   Season:', normalized.seasonType);
       console.log('   Confidence:', normalized.confidence + '%');
       console.log('=== Style Analysis Complete ===\n');
+      
+      // Record provider usage stats
+      if (providerConfig) {
+        try {
+          const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
+          const dbConfig = await AIProviderConfig.findOne({ provider: providerConfig.provider });
+          if (dbConfig) {
+            await dbConfig.recordUsage(true, responseTime, estimatedCost);
+          }
+        } catch (error) {
+          console.error('⚠️ Failed to update provider stats:', error.message);
+        }
+      }
       
       // Log usage to database
       if (userId) {
@@ -524,7 +654,8 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
             success: true,
             metadata: {
               styleProfile: normalized.styleProfile,
-              confidence: normalized.confidence
+              confidence: normalized.confidence,
+              isFree: providerConfig?.isFree || false
             }
           });
         } catch (logError) {
