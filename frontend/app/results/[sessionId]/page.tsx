@@ -94,6 +94,7 @@ export default function ResultsPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'analysis' | 'outfits' | 'products'>('analysis');
   const [isGeneratingRecommendations, setIsGeneratingRecommendations] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
   useEffect(() => {
@@ -145,6 +146,43 @@ export default function ResultsPage() {
       setToast({ message: 'Failed to generate recommendations. Please try again.', type: 'error' });
     } finally {
       setIsGeneratingRecommendations(false);
+    }
+  };
+
+  const handleRetryAnalysis = async () => {
+    setIsRetrying(true);
+    try {
+      const token = localStorage.getItem('token');
+      console.log('Retrying analysis for session:', sessionId);
+      
+      const response = await axios.post(
+        getApiUrl(`analysis/session/${sessionId}/retry`),
+        {},
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        }
+      );
+      
+      console.log('Retry response:', response.data);
+      setSessionData(response.data.data.session);
+      
+      const improved = response.data.data.improved;
+      const newConfidence = response.data.data.newConfidence;
+      
+      setToast({ 
+        message: improved 
+          ? `✅ Analysis improved! New confidence: ${newConfidence}%` 
+          : `Analysis retried. Confidence: ${newConfidence}%`, 
+        type: 'success' 
+      });
+    } catch (err: any) {
+      console.error('Failed to retry analysis:', err);
+      const errorMsg = err.response?.data?.message || 'Failed to retry analysis. Please try again.';
+      setToast({ message: errorMsg, type: 'error' });
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -214,17 +252,42 @@ export default function ResultsPage() {
               <h1 className="text-4xl font-bold text-gray-900">
                 Your Style Analysis
               </h1>
-              <Button variant="secondary" onClick={handleNewAnalysis}>
-                New Analysis
-            </Button>
+              <div className="flex gap-3">
+                {sessionData.analysis?.confidence && sessionData.analysis.confidence < 70 && (
+                  <Button 
+                    variant="primary" 
+                    onClick={handleRetryAnalysis}
+                    disabled={isRetrying}
+                  >
+                    {isRetrying ? (
+                      <>
+                        <LoadingSpinner size="sm" className="mr-2" />
+                        Retrying...
+                      </>
+                    ) : (
+                      <>🔄 Retry Analysis</>
+                    )}
+                  </Button>
+                )}
+                <Button variant="secondary" onClick={handleNewAnalysis}>
+                  New Analysis
+                </Button>
+              </div>
           </div>
-          <p className="text-gray-600">
-            Analyzed on {new Date(sessionData.createdAt).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="text-gray-600">
+              Analyzed on {new Date(sessionData.createdAt).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </p>
+            {sessionData.analysis?.confidence && sessionData.analysis.confidence < 70 && (
+              <Badge variant="warning" className="text-sm">
+                ⚠️ Low Confidence ({sessionData.analysis.confidence}%)
+              </Badge>
+            )}
+          </div>
         </div>
 
         {/* Tabs */}

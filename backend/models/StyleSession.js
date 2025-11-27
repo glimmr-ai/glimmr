@@ -101,6 +101,11 @@ const styleSessionSchema = new mongoose.Schema({
     enum: ['pending', 'processing', 'completed', 'failed'],
     default: 'pending'
   },
+  retryCount: {
+    type: Number,
+    default: 0
+  },
+  lastRetryAt: Date,
   createdAt: {
     type: Date,
     default: Date.now

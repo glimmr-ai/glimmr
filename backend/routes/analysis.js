@@ -306,6 +306,100 @@ router.get('/session/:sessionId', authenticate, async (req, res) => {
   }
 });
 
+// POST /api/analysis/session/:sessionId/retry - Retry failed analysis
+router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
+  try {
+    console.log('🔄 Retry analysis request for session:', req.params.sessionId);
+    
+    const session = await StyleSession.findOne({
+      _id: req.params.sessionId,
+      userId: req.userId
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        success: false,
+        message: 'Session not found'
+      });
+    }
+
+    // Check if retry is warranted (low confidence or failed status)
+    const shouldRetry = session.analysis?.confidence < 70 || session.status === 'failed';
+    
+    if (!shouldRetry) {
+      return res.status(400).json({
+        success: false,
+        message: 'This analysis does not need to be retried. Confidence is already high.',
+        data: { currentConfidence: session.analysis?.confidence }
+      });
+    }
+
+    console.log(`⚠️  Current confidence: ${session.analysis?.confidence}% - Retrying...`);
+
+    // Check rate limit (use same limit as new analyses)
+    const rateLimit = await checkRateLimit(req.userId, 10, 86400);
+    if (!rateLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        message: `Rate limit exceeded. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
+        data: {
+          limit: rateLimit.limit,
+          resetAt: rateLimit.resetAt
+        }
+      });
+    }
+
+    // Update session status
+    session.status = 'processing';
+    await session.save();
+
+    // Re-run analysis with existing photos (no re-upload needed)
+    console.log('🤖 Re-analyzing with existing photos:', session.photos.length);
+    const analysis = await analyzeStyleWithAI(session.photos, req.userId, session._id);
+    console.log('✅ Retry analysis complete');
+
+    // Generate cache key and cache the new result
+    const fs = await import('fs/promises');
+    const imageHashes = await Promise.all(
+      session.photos.map(async (photoPath) => {
+        const fullPath = path.join(process.cwd(), photoPath.substring(1)); // Remove leading /
+        return generateImageHash(fullPath);
+      })
+    );
+    const cacheKey = generateCacheKey(imageHashes);
+    await setCachedAnalysis(cacheKey, analysis);
+
+    // Update session with new results
+    session.analysis = analysis;
+    session.status = 'completed';
+    session.retryCount = (session.retryCount || 0) + 1;
+    session.lastRetryAt = new Date();
+    await session.save();
+
+    res.json({
+      success: true,
+      message: 'Analysis retried successfully',
+      data: {
+        session,
+        improved: analysis.confidence > (session.analysis?.confidence || 0),
+        previousConfidence: session.analysis?.confidence,
+        newConfidence: analysis.confidence,
+        rateLimit: {
+          remaining: rateLimit.remaining,
+          limit: rateLimit.limit,
+          resetAt: rateLimit.resetAt
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Retry analysis error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Retry failed: ' + error.message
+    });
+  }
+});
+
 // DELETE /api/analysis/session/:sessionId - Delete a session
 router.delete('/session/:sessionId', authenticate, async (req, res) => {
   try {
