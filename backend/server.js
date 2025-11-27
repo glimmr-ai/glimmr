@@ -106,12 +106,14 @@ import authRoutes from './routes/auth.js';
 import analysisRoutes from './routes/analysis.js';
 import recommendationRoutes from './routes/recommendations.js';
 import userRoutes from './routes/user.js';
+import adminRoutes from './routes/admin.js';
 
 // Use routes
 app.use('/api/auth', authRoutes);
 app.use('/api/analysis', analysisRoutes);
 app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/user', userRoutes);
+app.use('/api/admin', adminRoutes);
 
 // ========================================
 // ERROR HANDLERS

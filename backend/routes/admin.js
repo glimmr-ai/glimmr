@@ -1,0 +1,335 @@
+import express from 'express';
+import jwt from 'jsonwebtoken';
+import User from '../models/User.js';
+import UsageLog from '../models/UsageLog.js';
+import StyleSession from '../models/StyleSession.js';
+
+const router = express.Router();
+
+// Admin auth middleware
+const authenticateAdmin = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+    
+    if (!authHeader) {
+      return res.status(401).json({
+        success: false,
+        message: 'No token provided'
+      });
+    }
+
+    const token = authHeader.replace('Bearer ', '');
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    
+    // Get user and check admin role
+    const user = await User.findById(decoded.id);
+    
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    if (user.role !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin access required'
+      });
+    }
+
+    req.userId = decoded.id;
+    req.user = user;
+    next();
+  } catch (error) {
+    console.error('Admin auth error:', error);
+    res.status(401).json({
+      success: false,
+      message: 'Authentication failed: ' + error.message
+    });
+  }
+};
+
+// GET /api/admin/usage - Get usage statistics
+router.get('/usage', authenticateAdmin, async (req, res) => {
+  try {
+    const { startDate, endDate, period = '30d' } = req.query;
+
+    // Calculate date range
+    let start = startDate ? new Date(startDate) : null;
+    let end = endDate ? new Date(endDate) : new Date();
+
+    if (!start) {
+      const periodMap = {
+        '7d': 7,
+        '30d': 30,
+        '90d': 90,
+        '1y': 365
+      };
+      const days = periodMap[period] || 30;
+      start = new Date();
+      start.setDate(start.getDate() - days);
+    }
+
+    console.log('📊 Fetching usage stats from', start, 'to', end);
+
+    // Get comprehensive stats
+    const stats = await UsageLog.getStats(start, end);
+
+    // Get total users
+    const totalUsers = await User.countDocuments();
+    const activeUsers = await UsageLog.distinct('userId', {
+      createdAt: { $gte: start, $lte: end }
+    });
+
+    // Get total sessions
+    const totalSessions = await StyleSession.countDocuments({
+      createdAt: { $gte: start, $lte: end }
+    });
+
+    // Recent activity
+    const recentActivity = await UsageLog.find()
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .populate('userId', 'name email')
+      .lean();
+
+    res.json({
+      success: true,
+      data: {
+        overview: {
+          ...stats.overall,
+          totalUsers,
+          activeUsers: activeUsers.length,
+          totalSessions,
+          avgCostPerAnalysis: stats.overall.totalRequests > 0 
+            ? (stats.overall.totalCost / stats.overall.totalRequests).toFixed(4)
+            : 0,
+          successRate: stats.overall.totalRequests > 0
+            ? ((stats.overall.successCount / stats.overall.totalRequests) * 100).toFixed(1)
+            : 0
+        },
+        byProvider: stats.byProvider,
+        dailyStats: stats.dailyStats,
+        topUsers: stats.topUsers.map(u => ({
+          userId: u._id,
+          name: u.user?.name || 'Unknown',
+          email: u.user?.email || 'Unknown',
+          requestCount: u.requestCount,
+          totalCost: u.totalCost.toFixed(4)
+        })),
+        recentActivity: recentActivity.map(log => ({
+          id: log._id,
+          user: log.userId ? {
+            name: log.userId.name,
+            email: log.userId.email
+          } : null,
+          action: log.action,
+          provider: log.provider,
+          cost: log.estimatedCost.toFixed(4),
+          success: log.success,
+          timestamp: log.createdAt
+        })),
+        dateRange: {
+          start,
+          end,
+          period
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Admin usage error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get usage stats: ' + error.message
+    });
+  }
+});
+
+// GET /api/admin/users - Get user list with stats
+router.get('/users', authenticateAdmin, async (req, res) => {
+  try {
+    const { page = 1, limit = 20, sort = '-createdAt' } = req.query;
+
+    const users = await User.find()
+      .select('-password')
+      .sort(sort)
+      .limit(parseInt(limit))
+      .skip((parseInt(page) - 1) * parseInt(limit))
+      .lean();
+
+    const total = await User.countDocuments();
+
+    // Enhance with usage data
+    const userIds = users.map(u => u._id);
+    const usageStats = await UsageLog.aggregate([
+      { $match: { userId: { $in: userIds } } },
+      {
+        $group: {
+          _id: '$userId',
+          totalRequests: { $sum: 1 },
+          totalCost: { $sum: '$estimatedCost' },
+          lastActivity: { $max: '$createdAt' }
+        }
+      }
+    ]);
+
+    const usageMap = {};
+    usageStats.forEach(stat => {
+      usageMap[stat._id.toString()] = stat;
+    });
+
+    const enrichedUsers = users.map(user => ({
+      ...user,
+      usage: usageMap[user._id.toString()] || {
+        totalRequests: 0,
+        totalCost: 0,
+        lastActivity: null
+      }
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        users: enrichedUsers,
+        pagination: {
+          total,
+          page: parseInt(page),
+          limit: parseInt(limit),
+          pages: Math.ceil(total / parseInt(limit))
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Admin users error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get users: ' + error.message
+    });
+  }
+});
+
+// GET /api/admin/costs - Get cost breakdown
+router.get('/costs', authenticateAdmin, async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query;
+
+    const match = {};
+    if (startDate || endDate) {
+      match.createdAt = {};
+      if (startDate) match.createdAt.$gte = new Date(startDate);
+      if (endDate) match.createdAt.$lte = new Date(endDate);
+    }
+
+    // Get costs by provider over time
+    const costTimeline = await UsageLog.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: {
+            date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            provider: '$provider'
+          },
+          cost: { $sum: '$estimatedCost' },
+          count: { $sum: 1 }
+        }
+      },
+      { $sort: { '_id.date': 1 } }
+    ]);
+
+    // Total cost per provider
+    const totalByProvider = await UsageLog.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: '$provider',
+          totalCost: { $sum: '$estimatedCost' },
+          totalRequests: { $sum: 1 },
+          avgCostPerRequest: { $avg: '$estimatedCost' }
+        }
+      },
+      { $sort: { totalCost: -1 } }
+    ]);
+
+    // Projected costs (next 30 days based on current trends)
+    const last30Days = new Date();
+    last30Days.setDate(last30Days.getDate() - 30);
+    
+    const recentCosts = await UsageLog.aggregate([
+      { $match: { createdAt: { $gte: last30Days } } },
+      {
+        $group: {
+          _id: null,
+          totalCost: { $sum: '$estimatedCost' },
+          totalRequests: { $sum: 1 }
+        }
+      }
+    ]);
+
+    const projectedMonthlyCost = recentCosts.length > 0 
+      ? recentCosts[0].totalCost 
+      : 0;
+    const projectedYearlyCost = projectedMonthlyCost * 12;
+
+    res.json({
+      success: true,
+      data: {
+        costTimeline,
+        totalByProvider,
+        projections: {
+          monthly: projectedMonthlyCost.toFixed(2),
+          yearly: projectedYearlyCost.toFixed(2),
+          avgPerRequest: recentCosts.length > 0 
+            ? (recentCosts[0].totalCost / recentCosts[0].totalRequests).toFixed(4)
+            : 0
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Admin costs error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get cost data: ' + error.message
+    });
+  }
+});
+
+// POST /api/admin/set-role - Update user role
+router.post('/set-role', authenticateAdmin, async (req, res) => {
+  try {
+    const { userId, role } = req.body;
+
+    if (!['user', 'admin'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid role. Must be "user" or "admin"'
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { role },
+      { new: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: { user }
+    });
+  } catch (error) {
+    console.error('Set role error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update role: ' + error.message
+    });
+  }
+});
+
+export default router;

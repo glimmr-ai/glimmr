@@ -164,19 +164,25 @@ router.post('/analyze', authenticate, upload.array('photos', 10), async (req, re
     // Get photo paths
     const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
 
-    // Perform AI analysis using Claude Vision
+    // Perform AI analysis with usage tracking
     console.log('🤖 Starting AI style analysis...');
-    const analysis = await analyzeStyleWithAI(photoPaths);
-    console.log('✅ AI analysis complete');
-
-    // Create style session
+    
+    // Create session first to get ID for tracking
     const session = new StyleSession({
       userId: req.userId,
       photos: photoPaths,
-      analysis: analysis,
-      status: 'completed'
+      analysis: {},
+      status: 'processing'
     });
+    await session.save();
+    
+    // Perform analysis with tracking
+    const analysis = await analyzeStyleWithAI(photoPaths, req.userId, session._id);
+    console.log('✅ AI analysis complete');
 
+    // Update session with results
+    session.analysis = analysis;
+    session.status = 'completed';
     await session.save();
 
     // Update user stats

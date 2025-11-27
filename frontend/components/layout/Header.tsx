@@ -9,6 +9,7 @@ export default function Header() {
   const pathname = usePathname();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userName, setUserName] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -24,6 +25,7 @@ export default function Header() {
         try {
           const userData = JSON.parse(userStr);
           setUserName(userData.name || 'User');
+          setIsAdmin(userData.role === 'admin');
           return;
         } catch (e) {
           // Fall through to API fetch
@@ -40,6 +42,7 @@ export default function Header() {
           const data = await response.json();
           if (data.data?.user) {
             setUserName(data.data.user.name || 'User');
+            setIsAdmin(data.data.user.role === 'admin');
             localStorage.setItem('user', JSON.stringify(data.data.user));
           }
         }
@@ -143,6 +146,19 @@ export default function Header() {
                         <span className="mr-2">📚</span>
                         Style History
                       </Link>
+                      {isAdmin && (
+                        <>
+                          <div className="border-t border-gray-200 my-2" />
+                          <Link
+                            href="/admin"
+                            className="block px-4 py-2 text-purple-600 hover:bg-purple-50 transition-colors font-medium"
+                            onClick={() => setIsMenuOpen(false)}
+                          >
+                            <span className="mr-2">📊</span>
+                            Admin Dashboard
+                          </Link>
+                        </>
+                      )}
                       <div className="border-t border-gray-200 my-2" />
                       <button
                         onClick={handleLogout}
