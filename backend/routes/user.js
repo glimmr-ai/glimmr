@@ -347,12 +347,30 @@ router.get('/sessions', authenticate, async (req, res) => {
   try {
     const sessions = await StyleSession.find({ userId: req.userId })
       .sort({ createdAt: -1 })
-      .limit(50);
+      .limit(50)
+      .lean(); // Convert to plain objects for easier manipulation
+
+    // Ensure backward compatibility - add default values for new fields
+    const compatibleSessions = sessions.map(session => ({
+      ...session,
+      retryCount: session.retryCount || 0,
+      lastRetryAt: session.lastRetryAt || null,
+      status: session.status || 'completed',
+      analysis: {
+        ...session.analysis,
+        confidence: session.analysis?.confidence || 75,
+        dominantColors: session.analysis?.dominantColors || [],
+        colorPalette: session.analysis?.colorPalette || [],
+        styleProfile: session.analysis?.styleProfile || 'Classic',
+        recommendations: session.analysis?.recommendations || []
+      },
+      photos: session.photos || []
+    }));
 
     res.json({
       success: true,
       data: {
-        sessions
+        sessions: compatibleSessions
       }
     });
   } catch (error) {
