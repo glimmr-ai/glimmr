@@ -190,7 +190,7 @@ async function callGemini(images) {
 
   console.log('🤖 Calling Google Gemini API...');
 
-  const models = ['gemini-2.0-flash-exp', 'gemini-1.5-flash', 'gemini-1.5-pro'];
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001'];
 
   for (const modelName of models) {
     try {
@@ -218,10 +218,15 @@ async function callGemini(images) {
       return text;
     } catch (error) {
       console.log(`   ❌ ${modelName} error:`, error.message);
+      if (error.response) {
+        console.log(`   📋 Response status:`, error.response.status);
+        console.log(`   📋 Response data:`, error.response.data);
+      }
       continue;
     }
   }
 
+  console.log('   ⚠️ All Gemini models failed');
   return null;
 }
 

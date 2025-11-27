@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Card from '@/components/ui/Card';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import ProviderManagement from '@/components/admin/ProviderManagement';
 import { Line, Bar, Pie } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -33,7 +34,10 @@ ChartJS.register(
   Filler
 );
 
+type TabType = 'analytics' | 'providers';
+
 export default function AdminDashboard() {
+  const [activeTab, setActiveTab] = useState<TabType>('analytics');
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
   const [period, setPeriod] = useState('30d');
@@ -172,23 +176,54 @@ export default function AdminDashboard() {
           <h1 className="text-3xl font-bold mb-2">📊 Admin Dashboard</h1>
           <p className="text-gray-600">Monitor usage, costs, and system performance</p>
           
-          {/* Period selector */}
-          <div className="mt-4 flex gap-2">
-            {['7d', '30d', '90d'].map((p) => (
+          {/* Tab Navigation */}
+          <div className="mt-6 border-b border-gray-200">
+            <nav className="-mb-px flex space-x-8">
               <button
-                key={p}
-                onClick={() => setPeriod(p)}
-                className={`px-4 py-2 rounded-lg font-medium ${
-                  period === p
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-white text-gray-700 hover:bg-gray-100'
+                onClick={() => setActiveTab('analytics')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                  activeTab === 'analytics'
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
-                {p === '7d' ? '7 Days' : p === '30d' ? '30 Days' : '90 Days'}
+                📊 Analytics & Usage
               </button>
-            ))}
+              <button
+                onClick={() => setActiveTab('providers')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                  activeTab === 'providers'
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                🤖 AI Provider Management
+              </button>
+            </nav>
           </div>
         </div>
+
+        {/* Conditional Rendering based on active tab */}
+        {activeTab === 'providers' ? (
+          <ProviderManagement />
+        ) : (
+          <>
+            {/* Period selector */}
+            <div className="mb-6 flex gap-2">
+              {['7d', '30d', '90d'].map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setPeriod(p)}
+                  className={`px-4 py-2 rounded-lg font-medium ${
+                    period === p
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-white text-gray-700 hover:bg-gray-100'
+                  }`}
+                >
+                  {p === '7d' ? '7 Days' : p === '30d' ? '30 Days' : '90 Days'}
+                </button>
+              ))}
+            </div>
 
         {/* Overview Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -337,6 +372,8 @@ export default function AdminDashboard() {
             ))}
           </div>
         </Card>
+          </>
+        )}
       </div>
     </div>
   );
