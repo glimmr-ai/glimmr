@@ -6,6 +6,8 @@ import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
 import User from '../models/User.js';
 import { analyzeStyleWithAI } from '../services/visionAnalysis.js';
+import { compressUploadedImages, generateImageHash, generateCacheKey } from '../utils/imageProcessor.js';
+import { getCachedAnalysis, setCachedAnalysis, checkRateLimit } from '../utils/cache.js';
 
 const router = express.Router();
 
@@ -148,7 +150,7 @@ router.get('/analyze', authenticate, async (req, res) => {
 });
 
 // POST /api/analysis/analyze - Analyze uploaded photos
-router.post('/analyze', authenticate, upload.array('photos', 10), async (req, res) => {
+router.post('/analyze', authenticate, upload.array('photos', 10), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('📸 Analysis request from user:', req.userId);
     
@@ -161,8 +163,62 @@ router.post('/analyze', authenticate, upload.array('photos', 10), async (req, re
 
     console.log('Photos received:', req.files.length);
 
+    // Check rate limit
+    const rateLimit = await checkRateLimit(req.userId, 10, 86400); // 10 per day
+    if (!rateLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
+        data: {
+          limit: rateLimit.limit,
+          resetAt: rateLimit.resetAt
+        }
+      });
+    }
+
     // Get photo paths
     const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
+
+    // Generate cache key from image hashes
+    console.log('🔑 Generating cache key...');
+    const imageHashes = await Promise.all(
+      req.files.map(file => generateImageHash(file.path))
+    );
+    const cacheKey = generateCacheKey(imageHashes);
+
+    // Check cache first
+    const cachedAnalysis = await getCachedAnalysis(cacheKey);
+    if (cachedAnalysis) {
+      console.log('✅ Using cached analysis');
+      
+      // Create session with cached results
+      const session = new StyleSession({
+        userId: req.userId,
+        photos: photoPaths,
+        analysis: cachedAnalysis,
+        status: 'completed'
+      });
+      await session.save();
+
+      // Update user stats
+      await User.findByIdAndUpdate(req.userId, {
+        $inc: { 
+          'stats.totalSessions': 1,
+          'stats.totalPhotos': req.files.length
+        },
+        $set: { 'stats.lastAnalysis': new Date() }
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          sessionId: session._id,
+          analysis: cachedAnalysis,
+          cached: true,
+          compressionStats: req.compressionStats
+        }
+      });
+    }
 
     // Perform AI analysis with usage tracking
     console.log('🤖 Starting AI style analysis...');
@@ -179,6 +235,9 @@ router.post('/analyze', authenticate, upload.array('photos', 10), async (req, re
     // Perform analysis with tracking
     const analysis = await analyzeStyleWithAI(photoPaths, req.userId, session._id);
     console.log('✅ AI analysis complete');
+
+    // Cache the result
+    await setCachedAnalysis(cacheKey, analysis);
 
     // Update session with results
     session.analysis = analysis;
@@ -198,7 +257,14 @@ router.post('/analyze', authenticate, upload.array('photos', 10), async (req, re
       success: true,
       data: {
         sessionId: session._id,
-        analysis: session.analysis
+        analysis: session.analysis,
+        cached: false,
+        compressionStats: req.compressionStats,
+        rateLimit: {
+          remaining: rateLimit.remaining,
+          limit: rateLimit.limit,
+          resetAt: rateLimit.resetAt
+        }
       }
     });
   } catch (error) {
