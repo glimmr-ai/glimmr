@@ -26,6 +26,7 @@ export default function Header() {
           const userData = JSON.parse(userStr);
           setUserName(userData.name || 'User');
           setIsAdmin(userData.role === 'admin');
+          console.log('👤 User data from localStorage:', { name: userData.name, role: userData.role, isAdmin: userData.role === 'admin' });
           return;
         } catch (e) {
           // Fall through to API fetch
@@ -70,6 +71,7 @@ export default function Header() {
   const navLinks = [
     { href: '/analyze', label: 'Analyze', icon: '✨' },
     { href: '/history', label: 'History', icon: '📚' },
+    ...(isAdmin ? [{ href: '/admin', label: 'Admin', icon: '📊' }] : []),
   ];
 
   const isActive = (href: string) => {

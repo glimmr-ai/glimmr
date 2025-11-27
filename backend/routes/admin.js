@@ -91,7 +91,7 @@ router.get('/usage', authenticateAdmin, async (req, res) => {
     const recentActivity = await UsageLog.find()
       .sort({ createdAt: -1 })
       .limit(20)
-      .populate('userId', 'name email')
+      .populate('userId', 'profile.name email')
       .lean();
 
     res.json({
@@ -113,7 +113,7 @@ router.get('/usage', authenticateAdmin, async (req, res) => {
         dailyStats: stats.dailyStats,
         topUsers: stats.topUsers.map(u => ({
           userId: u._id,
-          name: u.user?.name || 'Unknown',
+          name: u.user?.profile?.name || u.user?.email?.split('@')[0] || 'Unknown',
           email: u.user?.email || 'Unknown',
           requestCount: u.requestCount,
           totalCost: u.totalCost.toFixed(4)
@@ -121,7 +121,7 @@ router.get('/usage', authenticateAdmin, async (req, res) => {
         recentActivity: recentActivity.map(log => ({
           id: log._id,
           user: log.userId ? {
-            name: log.userId.name,
+            name: log.userId.profile?.name || log.userId.email?.split('@')[0] || 'Unknown User',
             email: log.userId.email
           } : null,
           action: log.action,
@@ -317,6 +317,28 @@ router.get('/providers', authenticateAdmin, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to get providers: ' + error.message
+    });
+  }
+});
+
+// GET /api/admin/providers/pricing - Get current pricing from provider websites
+router.get('/providers/pricing', authenticateAdmin, async (req, res) => {
+  try {
+    const { getAllProviderPricing } = await import('../services/pricingScraper.js');
+    
+    console.log('📊 Fetching current pricing from providers...');
+    const pricing = await getAllProviderPricing();
+    
+    res.json({
+      success: true,
+      data: { pricing },
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('Get pricing error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch pricing: ' + error.message
     });
   }
 });
