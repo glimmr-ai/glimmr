@@ -139,6 +139,7 @@ function getAnalysisPrompt() {
   return `You are an expert fashion stylist and color analyst. Carefully analyze the person in these photos.
 
 IMPORTANT: Look at the ACTUAL person in the photos. Pay close attention to:
+- Their AGE GROUP (baby/toddler/child/teen/adult) - CRITICAL for appropriate recommendations
 - Their gender/presentation (male/female/non-binary)
 - Their actual skin tone and undertones
 - Their natural hair color and eye color
@@ -152,6 +153,7 @@ Provide a detailed, PERSONALIZED analysis based on what you SEE in the photos. E
 Return your response as valid JSON ONLY (no markdown, no explanation, no code blocks):
 
 {
+  "ageGroup": "baby (0-2) / toddler (2-5) / child (5-12) / teen (13-17) / adult (18+) - MUST BE ACCURATE",
   "gender": "male or female or non-binary - based on what you see",
   "dominantColors": ["#hex1", "#hex2", "#hex3", "#hex4"],
   "colorPalette": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5", "#hex6", "#hex7", "#hex8"],
@@ -166,7 +168,7 @@ Return your response as valid JSON ONLY (no markdown, no explanation, no code bl
   },
   "currentStyle": "describe the style shown in the photos",
   "recommendations": [
-    "5 SPECIFIC recommendations based on THIS person's gender, coloring, body type, and current style"
+    "5 SPECIFIC recommendations based on THIS person's AGE, gender, coloring, body type, and current style"
   ],
   "confidence": 85
 }
@@ -411,8 +413,10 @@ function validateAndNormalizeAnalysis(analysis) {
   const styleProfiles = ['Classic', 'Romantic', 'Dramatic', 'Natural', 'Creative', 'Minimalist', 'Bohemian', 'Sporty', 'Elegant'];
   const skinTones = ['Very Fair', 'Fair', 'Light', 'Medium', 'Tan', 'Deep', 'Very Deep'];
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
+  const ageGroups = ['baby', 'toddler', 'child', 'teen', 'adult'];
 
   return {
+    ageGroup: ageGroups.includes(analysis.ageGroup?.toLowerCase()) ? analysis.ageGroup.toLowerCase() : 'adult',
     gender: analysis.gender || 'not-specified',
     dominantColors: Array.isArray(analysis.dominantColors) && analysis.dominantColors.length > 0 
       ? analysis.dominantColors 

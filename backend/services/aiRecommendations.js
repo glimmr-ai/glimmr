@@ -12,6 +12,28 @@ let anthropicChecked = false;
 const AMAZON_AFFILIATE_TAG = 'glimmr25-20';
 
 /**
+ * Get Amazon search prefix based on age and gender for targeted results
+ */
+function getAmazonSearchPrefix(ageGroup, gender) {
+  // Age-specific prefixes
+  if (ageGroup === 'baby') {
+    return gender === 'male' ? 'baby boy' : gender === 'female' ? 'baby girl' : 'baby unisex';
+  }
+  if (ageGroup === 'toddler') {
+    return gender === 'male' ? 'toddler boy' : gender === 'female' ? 'toddler girl' : 'toddler';
+  }
+  if (ageGroup === 'child') {
+    return gender === 'male' ? 'boys kids' : gender === 'female' ? 'girls kids' : 'kids';
+  }
+  if (ageGroup === 'teen') {
+    return gender === 'male' ? 'teen boys' : gender === 'female' ? 'teen girls' : 'teen';
+  }
+  
+  // Adult default
+  return gender === 'male' ? 'mens' : gender === 'female' ? 'womens' : 'unisex';
+}
+
+/**
  * Create Amazon search URL
  */
 function createAmazonSearchUrl(searchTerm) {
@@ -205,6 +227,20 @@ async function callAIWithFallback(prompt, systemPrompt) {
 }
 
 /**
+ * Determine age group from analysis - CRITICAL FOR APPROPRIATE RECOMMENDATIONS
+ */
+function determineAgeGroup(analysis) {
+  const ageGroup = analysis?.ageGroup || 'adult';
+  const normalized = ageGroup.toLowerCase();
+  
+  if (normalized.includes('baby')) return 'baby';
+  if (normalized.includes('toddler')) return 'toddler';
+  if (normalized.includes('child')) return 'child';
+  if (normalized.includes('teen')) return 'teen';
+  return 'adult';
+}
+
+/**
  * Determine gender from analysis - CRITICAL FUNCTION
  */
 function determineGender(analysis) {
@@ -233,10 +269,11 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
   let usedProvider = 'Fallback';
   let success = false;
   
+  const ageGroup = determineAgeGroup(analysis);
   const gender = determineGender(analysis);
   
-  const prompt = getOutfitPrompt(analysis, gender);
-  const systemPrompt = `You are an expert fashion stylist specializing in ${gender === 'male' ? "MEN'S" : gender === 'female' ? "WOMEN'S" : "unisex"} fashion. You MUST only recommend clothing appropriate for ${gender === 'male' ? 'men' : gender === 'female' ? 'women' : 'the specified gender'}. Always respond with valid JSON only, no markdown.`;
+  const prompt = getOutfitPrompt(analysis, gender, ageGroup);
+  const systemPrompt = `You are an expert fashion stylist specializing in ${ageGroup !== 'adult' ? ageGroup.toUpperCase() + ' ' : ''}${gender === 'male' ? "BOYS'/MEN'S" : gender === 'female' ? "GIRLS'/WOMEN'S" : "CHILDREN'S/unisex"} fashion. You MUST only recommend clothing appropriate for ${ageGroup} ${gender === 'male' ? 'boys/men' : gender === 'female' ? 'girls/women' : 'children'}. Always respond with valid JSON only, no markdown.`;
   
   try {
     const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
@@ -247,14 +284,15 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
       
       let outfits = parseOutfitResponse(response);
       
-      // Add Amazon links to each outfit
+      // Add Amazon links to each outfit with age+gender specificity
+      const amazonPrefix = getAmazonSearchPrefix(ageGroup, gender);
       outfits = outfits.map(outfit => ({
         ...outfit,
         itemLinks: outfit.items.map(item => ({
           name: item,
-          amazonUrl: createAmazonSearchUrl(gender === 'male' ? `mens ${item}` : gender === 'female' ? `womens ${item}` : item)
+          amazonUrl: createAmazonSearchUrl(`${amazonPrefix} ${item}`)
         })),
-        shopAllUrl: createAmazonSearchUrl((gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : '') + outfit.items.slice(0, 3).join(' '))
+        shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.items.slice(0, 3).join(' ')}`)
       }));
       
       // Log usage
@@ -298,7 +336,7 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
     }
   }
   
-  return getFallbackOutfits(gender, analysis);
+  return getFallbackOutfits(gender, analysis, ageGroup);
 }
 
 /**
@@ -309,10 +347,11 @@ export async function generateAIProductRecommendations(analysis, userId = null) 
   let usedProvider = 'Fallback';
   let success = false;
   
+  const ageGroup = determineAgeGroup(analysis);
   const gender = determineGender(analysis);
   
-  const prompt = getProductPrompt(analysis, gender);
-  const systemPrompt = `You are a personal shopping expert specializing in ${gender === 'male' ? "MEN'S" : gender === 'female' ? "WOMEN'S" : "unisex"} clothing. You MUST only recommend products appropriate for ${gender === 'male' ? 'men' : gender === 'female' ? 'women' : 'the specified gender'}. Always respond with valid JSON only, no markdown.`;
+  const prompt = getProductPrompt(analysis, gender, ageGroup);
+  const systemPrompt = `You are a personal shopping expert specializing in ${ageGroup !== 'adult' ? ageGroup.toUpperCase() + ' ' : ''}${gender === 'male' ? "BOYS'/MEN'S" : gender === 'female' ? "GIRLS'/WOMEN'S" : "CHILDREN'S/unisex"} clothing. You MUST only recommend products appropriate for ${ageGroup} ${gender === 'male' ? 'boys/men' : gender === 'female' ? 'girls/women' : 'children'}. Always respond with valid JSON only, no markdown.`;
   
   try {
     const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
@@ -323,17 +362,17 @@ export async function generateAIProductRecommendations(analysis, userId = null) 
       
       let products = parseProductResponse(response);
       
-      // Add Amazon links to each product with gender prefix
+      // Add Amazon links to each product with age+gender specificity
+      const amazonPrefix = getAmazonSearchPrefix(ageGroup, gender);
       products = products.map(product => {
-        const genderPrefix = gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : '';
         return {
           ...product,
-          primaryAmazonLink: createAmazonSearchUrl(genderPrefix + (product.searchTerms?.[0] || product.name)),
+          primaryAmazonLink: createAmazonSearchUrl(`${amazonPrefix} ${product.searchTerms?.[0] || product.name}`),
           amazonLinks: (product.searchTerms || [product.name]).map(term => ({
             text: term,
-            url: createAmazonSearchUrl(genderPrefix + term)
+            url: createAmazonSearchUrl(`${amazonPrefix} ${term}`)
           })),
-          purchaseUrl: createAmazonSearchUrl(genderPrefix + (product.searchTerms?.[0] || product.name))
+          purchaseUrl: createAmazonSearchUrl(`${amazonPrefix} ${product.searchTerms?.[0] || product.name}`)
         };
       });
       
@@ -378,24 +417,88 @@ export async function generateAIProductRecommendations(analysis, userId = null) 
     }
   }
   
-  return getFallbackProducts(gender, analysis);
+  return getFallbackProducts(gender, analysis, ageGroup);
 }
 
-function getOutfitPrompt(analysis, gender) {
-  const genderDescription = gender === 'male' ? 'MAN' : gender === 'female' ? 'WOMAN' : 'PERSON';
-  const clothingType = gender === 'male' 
-    ? "men's clothing ONLY (suits, blazers, dress shirts, chinos, jeans, polos, oxfords, loafers, etc.)" 
-    : gender === 'female'
-    ? "women's clothing (dresses, blouses, skirts, heels, blazers, etc.)"
-    : "unisex/gender-neutral clothing";
+function getOutfitPrompt(analysis, gender, ageGroup = 'adult') {
+  // Age-appropriate descriptions
+  let genderDescription, clothingType, occasions;
+  
+  if (ageGroup === 'baby') {
+    genderDescription = gender === 'male' ? 'BABY BOY' : gender === 'female' ? 'BABY GIRL' : 'BABY';
+    clothingType = "comfortable, soft baby clothing (onesies, rompers, sleepers, booties, etc.)";
+    occasions = [
+      'Everyday Comfort',
+      'Playtime',
+      'Naptime/Sleep',
+      'Outdoor Stroller Walk',
+      'Family Photo',
+      'Special Occasion/Party'
+    ];
+  } else if (ageGroup === 'toddler') {
+    genderDescription = gender === 'male' ? 'TODDLER BOY' : gender === 'female' ? 'TODDLER GIRL' : 'TODDLER';
+    clothingType = "toddler clothing (t-shirts, pants, dresses, sneakers, etc.)";
+    occasions = [
+      'Everyday Play',
+      'Preschool',
+      'Park/Playground',
+      'Family Outing',
+      'Birthday Party',
+      'Special Event'
+    ];
+  } else if (ageGroup === 'child') {
+    genderDescription = gender === 'male' ? 'BOY' : gender === 'female' ? 'GIRL' : 'CHILD';
+    clothingType = "kids clothing appropriate for school and activities";
+    occasions = [
+      'School Day',
+      'Sports/Active',
+      'Casual Weekend',
+      'Birthday Party',
+      'Family Event',
+      'Holiday/Special'
+    ];
+  } else if (ageGroup === 'teen') {
+    genderDescription = gender === 'male' ? 'TEEN BOY' : gender === 'female' ? 'TEEN GIRL' : 'TEEN';
+    clothingType = gender === 'male' 
+      ? "teen boys clothing (hoodies, jeans, sneakers, etc.)" 
+      : gender === 'female'
+      ? "teen girls clothing (tops, jeans, dresses, sneakers, etc.)"
+      : "teen clothing";
+    occasions = [
+      'School',
+      'Casual Hangout',
+      'Sports/Activities',
+      'Date/Social',
+      'Family Event',
+      'Special Occasion'
+    ];
+  } else {
+    // Adult
+    genderDescription = gender === 'male' ? 'MAN' : gender === 'female' ? 'WOMAN' : 'PERSON';
+    clothingType = gender === 'male' 
+      ? "men's clothing ONLY (suits, blazers, dress shirts, chinos, jeans, polos, oxfords, loafers, etc.)" 
+      : gender === 'female'
+      ? "women's clothing (dresses, blouses, skirts, heels, blazers, etc.)"
+      : "unisex/gender-neutral clothing";
+    occasions = [
+      'Professional/Work',
+      'Casual Weekend',
+      'Evening/Date Night',
+      'Smart Casual',
+      'Active/Athleisure',
+      'Special Event/Formal'
+    ];
+  }
 
   return `Create 6 outfit recommendations for a ${genderDescription}.
 
 ⚠️ CRITICAL: This is a ${genderDescription}. You MUST recommend ${clothingType}.
-${gender === 'male' ? '❌ DO NOT recommend: dresses, skirts, heels, blouses, or any womens clothing.' : ''}
-${gender === 'female' ? '❌ DO NOT recommend: mens suits, mens dress shirts, or masculine-only items unless styled for women.' : ''}
+${ageGroup === 'adult' && gender === 'male' ? '❌ DO NOT recommend: dresses, skirts, heels, blouses, or any womens clothing.' : ''}
+${ageGroup === 'adult' && gender === 'female' ? '❌ DO NOT recommend: mens suits, mens dress shirts, or masculine-only items unless styled for women.' : ''}
+${ageGroup !== 'adult' ? '❌ DO NOT recommend adult clothing. Keep it age-appropriate!' : ''}
 
 PERSON'S STYLE PROFILE:
+- Age Group: ${ageGroup.toUpperCase()}
 - Gender: ${gender.toUpperCase()}
 - Style Type: ${analysis?.styleProfile || 'Classic'}
 - Body Type: ${analysis?.bodyType || 'Average'}
@@ -406,12 +509,7 @@ PERSON'S STYLE PROFILE:
 - Eye Color: ${analysis?.features?.eyeColor || 'Brown'}
 
 Create outfits for these 6 occasions:
-1. Professional/Work
-2. Casual Weekend
-3. Evening/Date Night
-4. Smart Casual
-5. Active/Athleisure
-6. Special Event/Formal
+${occasions.map((occ, i) => `${i + 1}. ${occ}`).join('\n')}
 
 Return ONLY valid JSON (no markdown, no code blocks):
 {
@@ -419,42 +517,87 @@ Return ONLY valid JSON (no markdown, no code blocks):
     {
       "id": "outfit-1",
       "name": "Outfit Name",
-      "description": "Why this outfit works for their ${gender} style profile, body type, and coloring",
+      "description": "Why this outfit works for this ${ageGroup} ${gender}'s style profile, body type, and coloring",
       "items": ["Specific Item 1 with Color", "Specific Item 2", "Specific Item 3", "Accessory"],
-      "occasion": "Work",
+      "occasion": "${occasions[0]}",
       "season": "All",
       "colors": ["#hex1", "#hex2"],
-      "styleNotes": "Styling tip specific to this person"
+      "styleNotes": "Age-appropriate styling tip"
     }
   ]
 }
 
-Remember: All items MUST be appropriate for a ${genderDescription}. Be specific with colors that match their palette.`;
+Remember: All items MUST be appropriate for a ${genderDescription} (age: ${ageGroup}). Be specific with colors that match their palette.`;
 }
 
-function getProductPrompt(analysis, gender) {
-  const genderDescription = gender === 'male' ? 'MAN' : gender === 'female' ? 'WOMAN' : 'PERSON';
-  const clothingType = gender === 'male' 
-    ? "men's clothing and accessories" 
-    : gender === 'female'
-    ? "women's clothing and accessories"
-    : "unisex clothing and accessories";
-
-  return `Recommend 8 wardrobe essentials for a ${genderDescription}.
-
-⚠️ CRITICAL: This is a ${genderDescription}. You MUST recommend ${clothingType} ONLY.
-${gender === 'male' ? '❌ DO NOT recommend womens items.' : ''}
-${gender === 'female' ? '❌ DO NOT recommend mens items.' : ''}
-
-PERSON'S STYLE PROFILE:
-- Gender: ${gender.toUpperCase()}
-- Style Type: ${analysis?.styleProfile || 'Classic'}
-- Body Type: ${analysis?.bodyType || 'Average'}
-- Skin Tone: ${analysis?.skinTone || 'Medium'}
-- Best Colors: ${analysis?.dominantColors?.join(', ') || 'Navy, White, Gray'}
-
-Categories to cover (pick items from these):
-${gender === 'male' ? `
+function getProductPrompt(analysis, gender, ageGroup = 'adult') {
+  // Age-appropriate descriptions
+  let genderDescription, clothingType, categories;
+  
+  if (ageGroup === 'baby' || ageGroup === 'toddler') {
+    genderDescription = ageGroup === 'baby' 
+      ? (gender === 'male' ? 'BABY BOY' : gender === 'female' ? 'BABY GIRL' : 'BABY')
+      : (gender === 'male' ? 'TODDLER BOY' : gender === 'female' ? 'TODDLER GIRL' : 'TODDLER');
+    clothingType = `${ageGroup} clothing essentials`;
+    categories = `
+- Bodysuits/Onesies
+- Sleep & Play
+- Outerwear
+- Accessories (hats, bibs)
+- Footwear (soft booties, first shoes)
+`;
+  } else if (ageGroup === 'child') {
+    genderDescription = gender === 'male' ? 'BOY' : gender === 'female' ? 'GIRL' : 'CHILD';
+    clothingType = "kids clothing and accessories";
+    categories = gender === 'male' ? `
+- Tops (t-shirts, polos)
+- Bottoms (pants, shorts)
+- Outerwear (jackets)
+- Footwear (sneakers, shoes)
+- School clothing
+` : gender === 'female' ? `
+- Tops (t-shirts, blouses)
+- Bottoms (pants, skirts, shorts)
+- Dresses
+- Outerwear (jackets, cardigans)
+- Footwear (sneakers, shoes)
+` : `
+- Tops
+- Bottoms
+- Outerwear
+- Footwear
+`;
+  } else if (ageGroup === 'teen') {
+    genderDescription = gender === 'male' ? 'TEEN BOY' : gender === 'female' ? 'TEEN GIRL' : 'TEEN';
+    clothingType = "teen clothing and accessories";
+    categories = gender === 'male' ? `
+- Hoodies & Sweatshirts
+- Jeans & Pants
+- T-shirts & Polos
+- Sneakers
+- Backpack/Accessories
+` : gender === 'female' ? `
+- Tops & Crop Tops
+- Jeans & Leggings
+- Dresses
+- Sneakers & Boots
+- Bags & Accessories
+` : `
+- Tops
+- Bottoms
+- Outerwear
+- Footwear
+- Accessories
+`;
+  } else {
+    // Adult
+    genderDescription = gender === 'male' ? 'MAN' : gender === 'female' ? 'WOMAN' : 'PERSON';
+    clothingType = gender === 'male' 
+      ? "men's clothing and accessories" 
+      : gender === 'female'
+      ? "women's clothing and accessories"
+      : "unisex clothing and accessories";
+    categories = gender === 'male' ? `
 - Outerwear (blazers, jackets)
 - Tops (dress shirts, polos, t-shirts)
 - Bottoms (dress pants, chinos, jeans)
@@ -474,25 +617,44 @@ ${gender === 'male' ? `
 - Bottoms
 - Footwear
 - Accessories
-`}
+`;
+  }
+
+  return `Recommend 8 wardrobe essentials for a ${genderDescription}.
+
+⚠️ CRITICAL: This is a ${genderDescription} (age: ${ageGroup}). You MUST recommend ${clothingType} ONLY.
+${ageGroup === 'adult' && gender === 'male' ? '❌ DO NOT recommend womens items.' : ''}
+${ageGroup === 'adult' && gender === 'female' ? '❌ DO NOT recommend mens items.' : ''}
+${ageGroup !== 'adult' ? '❌ DO NOT recommend adult clothing. Keep it age-appropriate!' : ''}
+
+PERSON'S STYLE PROFILE:
+- Age Group: ${ageGroup.toUpperCase()}
+- Gender: ${gender.toUpperCase()}
+- Style Type: ${analysis?.styleProfile || 'Classic'}
+- Body Type: ${analysis?.bodyType || 'Average'}
+- Skin Tone: ${analysis?.skinTone || 'Medium'}
+- Best Colors: ${analysis?.dominantColors?.join(', ') || 'Navy, White, Gray'}
+
+Categories to cover (pick items from these):
+${categories}
 
 Return ONLY valid JSON (no markdown, no code blocks):
 {
   "products": [
     {
       "id": "prod-1",
-      "name": "${gender === 'male' ? 'Mens ' : gender === 'female' ? 'Womens ' : ''}Product Name",
+      "name": "Product Name",
       "brand": "Brand suggestion",
-      "category": "Category",
-      "description": "Why this works for their style and coloring",
-      "priceRange": "$/$$/$$",
-      "colors": ["Color 1", "Color 2"],
-      "searchTerms": ["${gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : ''}specific search term"],
-      "styling": "How to style this piece",
-      "priority": "Essential/Recommended/Nice-to-have"
+      "category": "category",
+      "colors": ["#hex1", "#hex2"],
+      "priceRange": "$XX-YY",
+      "searchTerms": ["search term 1", "search term 2"],
+      "reason": "Why this ${ageGroup} needs this item based on their style profile and coloring"
     }
   ]
-}`;
+}
+
+Remember: All products MUST be appropriate for a ${genderDescription} (age: ${ageGroup}). Focus on ${ageGroup}-appropriate items.`;
 }
 
 function parseOutfitResponse(text) {
