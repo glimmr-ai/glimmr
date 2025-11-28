@@ -75,7 +75,7 @@ const AIProviderConfigSchema = new mongoose.Schema({
 
 // Index for efficient queries
 AIProviderConfigSchema.index({ enabled: 1, priority: -1 });
-AIProviderConfigSchema.index({ provider: 1 });
+// Note: provider field already has unique:true which creates an index
 
 // Static method to get active providers in priority order
 AIProviderConfigSchema.statics.getActiveProviders = async function() {

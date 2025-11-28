@@ -32,11 +32,6 @@ const authenticate = async (req, res, next) => {
 // POST /api/recommendations/generate/:sessionId - Generate AI recommendations
 router.post('/generate/:sessionId', authenticate, async (req, res) => {
   try {
-    console.log('\n📦 ====================================');
-    console.log('📦 Generating AI recommendations');
-    console.log('📦 Session:', req.params.sessionId);
-    console.log('📦 ====================================\n');
-    
     const session = await StyleSession.findOne({
       _id: req.params.sessionId,
       userId: req.userId
@@ -56,27 +51,13 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
       });
     }
 
-    // DEBUG: Log the complete analysis data being used
-    console.log('📊 === ANALYSIS DATA FROM DATABASE ===');
-    console.log('   Gender:', session.analysis.gender || 'NOT SET');
-    console.log('   Style Profile:', session.analysis.styleProfile || 'NOT SET');
-    console.log('   Skin Tone:', session.analysis.skinTone || 'NOT SET');
-    console.log('   Season Type:', session.analysis.seasonType || 'NOT SET');
-    console.log('   Body Type:', session.analysis.bodyType || 'NOT SET');
-    console.log('   Features:', JSON.stringify(session.analysis.features || {}, null, 2));
-    console.log('   Dominant Colors:', session.analysis.dominantColors || []);
-    console.log('==========================================\n');
-
     // Generate AI-powered outfit recommendations
-    console.log('👗 Generating outfit recommendations...');
-    const outfits = await generateAIOutfitRecommendations(session.analysis);
+    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId);
 
     // Generate AI-powered product recommendations
-    console.log('🛍️ Generating product recommendations...');
-    const aiProducts = await generateAIProductRecommendations(session.analysis);
+    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId);
 
     // Enrich products with Amazon data (prices, images, links)
-    console.log('🔗 Enriching with Amazon data...');
     let products;
     try {
       products = await enrichProductsWithAmazon(aiProducts);
@@ -99,12 +80,6 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
     };
     await session.save();
 
-    console.log('\n✅ ====================================');
-    console.log('✅ AI recommendations generated successfully');
-    console.log(`   - ${outfits.length} outfits`);
-    console.log(`   - ${products.length} products`);
-    console.log('✅ ====================================\n');
-
     res.json({
       success: true,
       data: {
@@ -112,7 +87,7 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Generate recommendations error:', error);
+    console.error(`[User: ${req.userId}] Generate recommendations error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to generate recommendations: ' + error.message
@@ -142,7 +117,7 @@ router.get('/:sessionId', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Get recommendations error:', error);
+    console.error(`[User: ${req.userId}] Get recommendations error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to get recommendations: ' + error.message
@@ -175,8 +150,8 @@ router.post('/refresh/:sessionId', authenticate, async (req, res) => {
     await session.save();
 
     // Regenerate
-    const outfits = await generateAIOutfitRecommendations(session.analysis);
-    const aiProducts = await generateAIProductRecommendations(session.analysis);
+    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId);
+    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId);
     
     let products;
     try {
@@ -202,7 +177,7 @@ router.post('/refresh/:sessionId', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Refresh recommendations error:', error);
+    console.error(`[User: ${req.userId}] Refresh recommendations error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to refresh recommendations: ' + error.message

@@ -13,11 +13,11 @@ const UsageLogSchema = new mongoose.Schema({
   action: {
     type: String,
     required: true,
-    enum: ['analysis', 'recommendation', 'api_call']
+    enum: ['analysis', 'recommendation', 'api_call', 'vision_analysis', 'outfit_recommendations', 'product_recommendations']
   },
   provider: {
     type: String,
-    enum: ['Perplexity Pro', 'OpenAI', 'Claude', 'Fallback']
+    enum: ['Google Gemini', 'Perplexity Pro', 'OpenAI', 'Claude', 'Fallback']
   },
   estimatedCost: {
     type: Number,

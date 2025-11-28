@@ -56,7 +56,7 @@ router.post('/register', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Registration error:', error);
+    console.error(`[Email: ${req.body.email}] Registration error:`, error);
     res.status(500).json({
       success: false,
       message: 'Registration failed: ' + error.message
@@ -118,7 +118,7 @@ router.post('/login', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Login error:', error);
+    console.error(`[Email: ${req.body.email}] Login error:`, error);
     res.status(500).json({
       success: false,
       message: 'Login failed: ' + error.message

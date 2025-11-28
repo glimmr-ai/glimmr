@@ -23,7 +23,6 @@ async function getGeminiClient() {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    console.log('   ⚠️ GEMINI_API_KEY not found');
     return null;
   }
 
@@ -44,10 +43,8 @@ async function getGeminiClient() {
 function getPerplexityKey() {
   const apiKey = process.env.PERPLEXITY_API_KEY;
   if (apiKey && apiKey.startsWith('pplx-')) {
-    console.log('   ✅ Perplexity API key found');
     return apiKey;
   }
-  console.log('   ⚠️ PERPLEXITY_API_KEY not valid');
   return null;
 }
 
@@ -60,7 +57,6 @@ async function getOpenAIClient() {
 
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || !apiKey.startsWith('sk-')) {
-    console.log('   ⚠️ OPENAI_API_KEY not valid');
     return null;
   }
 
@@ -68,7 +64,6 @@ async function getOpenAIClient() {
     const OpenAIModule = await import('openai');
     const OpenAI = OpenAIModule.default || OpenAIModule.OpenAI || OpenAIModule;
     openaiClient = new OpenAI({ apiKey });
-    console.log('   ✅ OpenAI client initialized');
     return openaiClient;
   } catch (error) {
     console.error('   ❌ OpenAI init failed:', error.message);
@@ -85,7 +80,6 @@ async function getAnthropicClient() {
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey || !apiKey.startsWith('sk-ant-')) {
-    console.log('   ⚠️ ANTHROPIC_API_KEY not valid');
     return null;
   }
 
@@ -93,7 +87,6 @@ async function getAnthropicClient() {
     const AnthropicModule = await import('@anthropic-ai/sdk');
     const Anthropic = AnthropicModule.default || AnthropicModule.Anthropic || AnthropicModule;
     anthropicClient = new Anthropic({ apiKey });
-    console.log('   ✅ Anthropic client initialized');
     return anthropicClient;
   } catch (error) {
     console.error('   ❌ Anthropic init failed:', error.message);
@@ -188,14 +181,10 @@ async function callGemini(images) {
   const client = await getGeminiClient();
   if (!client) return null;
 
-  console.log('🤖 Calling Google Gemini API...');
-
   const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001'];
 
   for (const modelName of models) {
     try {
-      console.log(`   Trying model: ${modelName}...`);
-
       const model = client.getGenerativeModel({ model: modelName });
 
       // Prepare image parts for Gemini
@@ -214,19 +203,13 @@ async function callGemini(images) {
       const response = await result.response;
       const text = response.text();
       
-      console.log(`   ✅ ${modelName} worked!`);
       return text;
     } catch (error) {
-      console.log(`   ❌ ${modelName} error:`, error.message);
-      if (error.response) {
-        console.log(`   📋 Response status:`, error.response.status);
-        console.log(`   📋 Response data:`, error.response.data);
-      }
+      // Try next model
       continue;
     }
   }
 
-  console.log('   ⚠️ All Gemini models failed');
   return null;
 }
 
@@ -236,8 +219,6 @@ async function callGemini(images) {
 async function callPerplexity(images) {
   const apiKey = getPerplexityKey();
   if (!apiKey) return null;
-
-  console.log('🤖 Calling Perplexity API...');
 
   try {
     // Perplexity uses OpenAI-compatible API format
@@ -275,14 +256,10 @@ async function callPerplexity(images) {
     });
 
     if (!response.ok) {
-      const errorData = await response.text();
-      console.log('   ❌ Perplexity API error:', response.status, errorData);
-      
       // Try alternative Perplexity models
       const altModels = ['sonar', 'sonar-reasoning'];
       
       for (const model of altModels) {
-        console.log(`   Trying alternative model: ${model}...`);
         const altResponse = await fetch('https://api.perplexity.ai/chat/completions', {
           method: 'POST',
           headers: {
@@ -299,7 +276,6 @@ async function callPerplexity(images) {
         
         if (altResponse.ok) {
           const data = await altResponse.json();
-          console.log(`   ✅ ${model} worked!`);
           return data.choices[0].message.content;
         }
       }
@@ -308,11 +284,9 @@ async function callPerplexity(images) {
     }
 
     const data = await response.json();
-    console.log('   ✅ Perplexity API success');
     return data.choices[0].message.content;
 
   } catch (error) {
-    console.log('   ❌ Perplexity error:', error.message);
     return null;
   }
 }
@@ -330,8 +304,6 @@ async function callOpenAI(images) {
 
   for (const model of models) {
     try {
-      console.log(`   Trying model: ${model}...`);
-
       const response = await client.chat.completions.create({
         model: model,
         max_tokens: 2000,
@@ -355,14 +327,11 @@ async function callOpenAI(images) {
         ]
       });
 
-      console.log(`   ✅ ${model} worked!`);
       return response.choices[0].message.content;
     } catch (error) {
       if (error.status === 404 || error.message?.includes('does not exist')) {
-        console.log(`   ⚠️ ${model} not available`);
         continue;
       }
-      console.log(`   ❌ ${model} error:`, error.message);
     }
   }
 
@@ -375,8 +344,6 @@ async function callOpenAI(images) {
 async function callClaude(images) {
   const client = await getAnthropicClient();
   if (!client) return null;
-
-  console.log('🤖 Calling Claude Vision...');
 
   try {
     const response = await client.messages.create({
@@ -403,10 +370,8 @@ async function callClaude(images) {
       ]
     });
 
-    console.log('   ✅ Claude Vision success');
     return response.content[0].text;
   } catch (error) {
-    console.log('   ❌ Claude error:', error.message);
     return null;
   }
 }
@@ -512,9 +477,6 @@ function getFallbackAnalysis() {
  * Uses database configuration for provider priority and availability
  */
 export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = null) {
-  console.log('\n🎨 === Starting Style Analysis ===');
-  console.log('Photos to analyze:', photoPaths.length);
-
   const startTime = Date.now();
   let responseText = null;
   let provider = null;
@@ -524,25 +486,15 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
     // Load AI provider configurations from database
     const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
     const activeProviders = await AIProviderConfig.getActiveProviders();
-    
-    if (activeProviders.length > 0) {
-      console.log('📋 Active providers:', activeProviders.map(p => `${p.displayName} (${p.isFree ? 'FREE' : '$' + p.costPerRequest})`).join(', '));
-    } else {
-      console.log('⚠️  No active providers configured, using defaults');
-    }
 
     // Prepare images
-    console.log('📸 Preparing images...');
     const images = await prepareImages(photoPaths);
-    console.log(`✅ ${images.length} images prepared\n`);
 
     // Try providers in priority order from database
     for (const config of activeProviders) {
       if (responseText) break;
-
-      console.log(`\n🔷 Trying: ${config.displayName} (Priority: ${config.priority}, Cost: ${config.isFree ? 'FREE' : '$' + config.costPerRequest})...`);
       
-      try {
+      try{
         switch (config.provider) {
           case 'gemini':
             responseText = await callGemini(images);
@@ -651,7 +603,7 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
           await UsageLog.create({
             userId,
             sessionId,
-            action: 'analysis',
+            action: 'vision_analysis',
             provider,
             estimatedCost,
             photosCount: photoPaths.length,
@@ -664,7 +616,7 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
             }
           });
         } catch (logError) {
-          console.error('⚠️ Failed to log usage:', logError.message);
+          console.error(`[User: ${userId}] Failed to log usage:`, logError.message);
         }
       }
       
@@ -682,7 +634,7 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
         await UsageLog.create({
           userId,
           sessionId,
-          action: 'analysis',
+          action: 'vision_analysis',
           provider: 'Fallback',
           estimatedCost: 0,
           photosCount: photoPaths.length,
@@ -691,7 +643,7 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
           errorMessage: 'All AI services unavailable'
         });
       } catch (logError) {
-        console.error('⚠️ Failed to log usage:', logError.message);
+        console.error(`[User: ${userId}] Failed to log usage:`, logError.message);
       }
     }
     
@@ -709,7 +661,7 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
         await UsageLog.create({
           userId,
           sessionId,
-          action: 'analysis',
+          action: 'vision_analysis',
           provider: provider || 'Unknown',
           estimatedCost: 0,
           photosCount: photoPaths.length,
@@ -718,7 +670,7 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
           errorMessage: error.message
         });
       } catch (logError) {
-        console.error('⚠️ Failed to log usage:', logError.message);
+        console.error(`[User: ${userId}] Failed to log usage:`, logError.message);
       }
     }
     

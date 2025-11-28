@@ -265,7 +265,7 @@ router.get('/profile', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Get profile error:', error);
+    console.error(`[User: ${req.userId}] Get profile error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to get profile: ' + error.message
@@ -334,7 +334,7 @@ router.put('/profile', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Update profile error:', error);
+    console.error(`[User: ${req.userId}] Update profile error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to update profile: ' + error.message
@@ -374,7 +374,7 @@ router.get('/sessions', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Get sessions error:', error);
+    console.error(`[User: ${req.userId}] Get sessions error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to get sessions: ' + error.message
@@ -400,7 +400,7 @@ router.get('/stats', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Get stats error:', error);
+    console.error(`[User: ${req.userId}] Get stats error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to get stats: ' + error.message

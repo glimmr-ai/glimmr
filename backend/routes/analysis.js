@@ -44,47 +44,31 @@ const upload = multer({
 // Auth middleware with detailed logging
 const authenticate = async (req, res, next) => {
   try {
-    console.log('\n🔐 === Authentication Attempt ===');
-    console.log('Method:', req.method);
-    console.log('Path:', req.path);
-    console.log('Authorization header present:', !!req.headers.authorization);
-    
     const authHeader = req.headers.authorization;
     
     if (!authHeader) {
-      console.log('❌ No authorization header');
       return res.status(401).json({
         success: false,
         message: 'No token provided'
       });
     }
 
-    console.log('Auth header format:', authHeader.substring(0, 20) + '...');
-    
     // Extract token
     const token = authHeader.replace('Bearer ', '');
-    console.log('Token extracted, length:', token.length);
 
     // Check JWT_SECRET
     if (!process.env.JWT_SECRET) {
-      console.log('❌ JWT_SECRET not found in environment!');
       return res.status(500).json({
         success: false,
         message: 'Server configuration error'
       });
     }
 
-    console.log('JWT_SECRET present:', !!process.env.JWT_SECRET);
-    console.log('Attempting to verify token...');
-
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    console.log('✅ Token verified successfully');
-    console.log('Decoded payload:', decoded);
     
     // Check if user ID exists in token
     if (!decoded.id) {
-      console.log('❌ No user ID in token payload');
       return res.status(401).json({
         success: false,
         message: 'Invalid token structure'
@@ -92,14 +76,9 @@ const authenticate = async (req, res, next) => {
     }
 
     req.userId = decoded.id;
-    console.log('✅ User ID set:', req.userId);
-    console.log('=== Authentication Success ===\n');
     
     next();
   } catch (error) {
-    console.log('❌ Authentication failed');
-    console.log('Error name:', error.name);
-    console.log('Error message:', error.message);
     
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({
@@ -141,7 +120,7 @@ router.get('/analyze', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Get analyses error:', error);
+    console.error(`[User: ${req.userId}] Get analyses error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to get analyses: ' + error.message
@@ -152,16 +131,12 @@ router.get('/analyze', authenticate, async (req, res) => {
 // POST /api/analysis/analyze - Analyze uploaded photos
 router.post('/analyze', authenticate, upload.array('photos', 10), compressUploadedImages(1024, 85), async (req, res) => {
   try {
-    console.log('📸 Analysis request from user:', req.userId);
-    
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'No photos uploaded'
       });
     }
-
-    console.log('Photos received:', req.files.length);
 
     // Check rate limit
     const rateLimit = await checkRateLimit(req.userId, 10, 86400); // 10 per day
@@ -268,7 +243,7 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       }
     });
   } catch (error) {
-    console.error('Analysis error:', error);
+    console.error(`[User: ${req.userId}] Analysis error:`, error);
     res.status(500).json({
       success: false,
       message: 'Analysis failed: ' + error.message
@@ -298,7 +273,7 @@ router.get('/session/:sessionId', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Get session error:', error);
+    console.error(`[User: ${req.userId}] Get session error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to get session: ' + error.message
@@ -333,8 +308,6 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
         data: { currentConfidence: session.analysis?.confidence }
       });
     }
-
-    console.log(`⚠️  Current confidence: ${session.analysis?.confidence}% - Retrying...`);
 
     // Check rate limit (use same limit as new analyses)
     const rateLimit = await checkRateLimit(req.userId, 10, 86400);
@@ -392,7 +365,7 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Retry analysis error:', error);
+    console.error(`[User: ${req.userId}] Retry analysis error:`, error);
     res.status(500).json({
       success: false,
       message: 'Retry failed: ' + error.message
@@ -428,7 +401,7 @@ router.delete('/session/:sessionId', authenticate, async (req, res) => {
       message: 'Session deleted successfully'
     });
   } catch (error) {
-    console.error('Delete session error:', error);
+    console.error(`[User: ${req.userId}] Delete session error:`, error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete session: ' + error.message

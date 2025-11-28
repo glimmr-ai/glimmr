@@ -1,7 +1,6 @@
 import dotenv from 'dotenv';
+import UsageLog from '../models/UsageLog.js';
 dotenv.config();
-
-console.log('🔧 Initializing AI Recommendations Service...');
 
 // Lazy-loaded clients
 let openaiClient = null;
@@ -40,7 +39,6 @@ async function getOpenAIClient() {
 
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || !apiKey.startsWith('sk-')) {
-    console.log('   ⚠️ OPENAI_API_KEY not valid');
     return null;
   }
 
@@ -48,7 +46,6 @@ async function getOpenAIClient() {
     const OpenAIModule = await import('openai');
     const OpenAI = OpenAIModule.default || OpenAIModule.OpenAI || OpenAIModule;
     openaiClient = new OpenAI({ apiKey });
-    console.log('   ✅ OpenAI client initialized');
     return openaiClient;
   } catch (error) {
     console.error('   ❌ OpenAI init failed:', error.message);
@@ -65,7 +62,6 @@ async function getAnthropicClient() {
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey || !apiKey.startsWith('sk-ant-')) {
-    console.log('   ⚠️ ANTHROPIC_API_KEY not valid');
     return null;
   }
 
@@ -73,7 +69,6 @@ async function getAnthropicClient() {
     const AnthropicModule = await import('@anthropic-ai/sdk');
     const Anthropic = AnthropicModule.default || AnthropicModule.Anthropic || AnthropicModule;
     anthropicClient = new Anthropic({ apiKey });
-    console.log('   ✅ Anthropic client initialized');
     return anthropicClient;
   } catch (error) {
     console.error('   ❌ Anthropic init failed:', error.message);
@@ -87,18 +82,13 @@ async function getAnthropicClient() {
 async function callPerplexity(prompt, systemPrompt = 'You are a helpful assistant.') {
   const apiKey = getPerplexityKey();
   if (!apiKey) {
-    console.log('   ⚠️ Perplexity API key not available');
     return null;
   }
-
-  console.log('   🔷 Calling Perplexity API...');
 
   const models = ['llama-3.1-sonar-large-128k-online', 'llama-3.1-sonar-small-128k-online', 'llama-3.1-70b-instruct'];
 
   for (const model of models) {
     try {
-      console.log(`      Trying model: ${model}...`);
-      
       const response = await fetch('https://api.perplexity.ai/chat/completions', {
         method: 'POST',
         headers: {
@@ -118,14 +108,10 @@ async function callPerplexity(prompt, systemPrompt = 'You are a helpful assistan
 
       if (response.ok) {
         const data = await response.json();
-        console.log(`      ✅ ${model} worked!`);
         return data.choices[0].message.content;
-      } else {
-        const errorText = await response.text();
-        console.log(`      ⚠️ ${model} failed:`, response.status);
       }
     } catch (error) {
-      console.log(`      ⚠️ ${model} error:`, error.message);
+      // Try next model
     }
   }
 
@@ -139,14 +125,10 @@ async function callOpenAI(prompt, systemPrompt = 'You are a helpful assistant.')
   const client = await getOpenAIClient();
   if (!client) return null;
 
-  console.log('   🔷 Calling OpenAI API...');
-
   const models = ['gpt-4o', 'gpt-4o-mini', 'gpt-4', 'gpt-3.5-turbo'];
   
   for (const model of models) {
     try {
-      console.log(`      Trying model: ${model}...`);
-      
       const response = await client.chat.completions.create({
         model: model,
         max_tokens: 3000,
@@ -156,13 +138,12 @@ async function callOpenAI(prompt, systemPrompt = 'You are a helpful assistant.')
         ]
       });
       
-      console.log(`      ✅ ${model} worked!`);
       return response.choices[0].message.content;
     } catch (error) {
       if (error.status === 404 || error.message?.includes('does not exist')) {
         continue;
       }
-      console.log(`      ⚠️ ${model} error:`, error.message);
+      // Try next model
     }
   }
   
@@ -176,8 +157,6 @@ async function callClaude(prompt, systemPrompt = 'You are a helpful assistant.')
   const client = await getAnthropicClient();
   if (!client) return null;
 
-  console.log('   🔷 Calling Claude API...');
-
   try {
     const response = await client.messages.create({
       model: 'claude-sonnet-4-20250514',
@@ -188,10 +167,8 @@ async function callClaude(prompt, systemPrompt = 'You are a helpful assistant.')
       ]
     });
     
-    console.log('      ✅ Claude worked!');
     return response.content[0].text;
   } catch (error) {
-    console.log('      ⚠️ Claude error:', error.message);
     return null;
   }
 }
@@ -234,8 +211,6 @@ function determineGender(analysis) {
   // Check multiple possible locations for gender
   const gender = analysis?.gender || analysis?.features?.gender || 'not-specified';
   
-  console.log('   👤 Detected gender from analysis:', gender);
-  
   // Normalize gender
   const normalizedGender = gender.toLowerCase();
   
@@ -253,18 +228,12 @@ function determineGender(analysis) {
 /**
  * Generate AI outfit recommendations
  */
-export async function generateAIOutfitRecommendations(analysis) {
-  console.log('\n👗 === Generating AI Outfit Recommendations ===');
-  console.log('   Priority: Perplexity → OpenAI → Claude → Fallback');
+export async function generateAIOutfitRecommendations(analysis, userId = null) {
+  const startTime = Date.now();
+  let usedProvider = 'Fallback';
+  let success = false;
   
-  // CRITICAL: Determine gender from analysis
   const gender = determineGender(analysis);
-  console.log('   📊 Analysis received:');
-  console.log('      - Gender:', gender);
-  console.log('      - Style Profile:', analysis?.styleProfile);
-  console.log('      - Skin Tone:', analysis?.skinTone);
-  console.log('      - Season Type:', analysis?.seasonType);
-  console.log('      - Body Type:', analysis?.bodyType);
   
   const prompt = getOutfitPrompt(analysis, gender);
   const systemPrompt = `You are an expert fashion stylist specializing in ${gender === 'male' ? "MEN'S" : gender === 'female' ? "WOMEN'S" : "unisex"} fashion. You MUST only recommend clothing appropriate for ${gender === 'male' ? 'men' : gender === 'female' ? 'women' : 'the specified gender'}. Always respond with valid JSON only, no markdown.`;
@@ -273,7 +242,9 @@ export async function generateAIOutfitRecommendations(analysis) {
     const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
     
     if (response) {
-      console.log(`✅ Got outfit response from ${provider}`);
+      usedProvider = provider === 'Perplexity' ? 'Perplexity Pro' : provider === 'OpenAI' ? 'OpenAI' : provider === 'Claude' ? 'Claude' : 'Fallback';
+      success = true;
+      
       let outfits = parseOutfitResponse(response);
       
       // Add Amazon links to each outfit
@@ -286,30 +257,59 @@ export async function generateAIOutfitRecommendations(analysis) {
         shopAllUrl: createAmazonSearchUrl((gender === 'male' ? 'mens ' : gender === 'female' ? 'womens ' : '') + outfit.items.slice(0, 3).join(' '))
       }));
       
-      console.log('=== Outfit Recommendations Complete ===\n');
+      // Log usage
+      const responseTime = Date.now() - startTime;
+      if (userId) {
+        try {
+          const costs = { 'Perplexity Pro': 0.005, 'OpenAI': 0.015, 'Claude': 0.020, 'Fallback': 0 };
+          await UsageLog.create({
+            userId,
+            provider: usedProvider,
+            action: 'outfit_recommendations',
+            success: true,
+            responseTime,
+            estimatedCost: costs[usedProvider] || 0
+          });
+        } catch (logError) {
+          console.error(`[User: ${userId}] Failed to log outfit usage:`, logError.message);
+        }
+      }
+      
       return outfits;
     }
   } catch (error) {
-    console.log('❌ All AI services failed:', error.message);
+    console.error(`[User: ${userId}] AI services failed for outfit recommendations:`, error.message);
   }
   
-  console.log('⚠️ Using fallback outfits');
+  // Fallback
+  const responseTime = Date.now() - startTime;
+  if (userId) {
+    try {
+      await UsageLog.create({
+        userId,
+        provider: 'Fallback',
+        action: 'outfit_recommendations',
+        success: false,
+        responseTime,
+        estimatedCost: 0
+      });
+    } catch (logError) {
+      // Ignore logging errors
+    }
+  }
+  
   return getFallbackOutfits(gender, analysis);
 }
 
 /**
  * Generate AI product recommendations with Amazon links
  */
-export async function generateAIProductRecommendations(analysis) {
-  console.log('\n🛍️ === Generating AI Product Recommendations ===');
-  console.log('   Priority: Perplexity → OpenAI → Claude → Fallback');
+export async function generateAIProductRecommendations(analysis, userId = null) {
+  const startTime = Date.now();
+  let usedProvider = 'Fallback';
+  let success = false;
   
-  // CRITICAL: Determine gender from analysis
   const gender = determineGender(analysis);
-  console.log('   📊 Analysis received:');
-  console.log('      - Gender:', gender);
-  console.log('      - Style Profile:', analysis?.styleProfile);
-  console.log('      - Skin Tone:', analysis?.skinTone);
   
   const prompt = getProductPrompt(analysis, gender);
   const systemPrompt = `You are a personal shopping expert specializing in ${gender === 'male' ? "MEN'S" : gender === 'female' ? "WOMEN'S" : "unisex"} clothing. You MUST only recommend products appropriate for ${gender === 'male' ? 'men' : gender === 'female' ? 'women' : 'the specified gender'}. Always respond with valid JSON only, no markdown.`;
@@ -318,7 +318,9 @@ export async function generateAIProductRecommendations(analysis) {
     const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
     
     if (response) {
-      console.log(`✅ Got product response from ${provider}`);
+      usedProvider = provider === 'Perplexity' ? 'Perplexity Pro' : provider === 'OpenAI' ? 'OpenAI' : provider === 'Claude' ? 'Claude' : 'Fallback';
+      success = true;
+      
       let products = parseProductResponse(response);
       
       // Add Amazon links to each product with gender prefix
@@ -335,14 +337,47 @@ export async function generateAIProductRecommendations(analysis) {
         };
       });
       
-      console.log('=== Product Recommendations Complete ===\n');
+      // Log usage
+      const responseTime = Date.now() - startTime;
+      if (userId) {
+        try {
+          const costs = { 'Perplexity Pro': 0.005, 'OpenAI': 0.015, 'Claude': 0.020, 'Fallback': 0 };
+          await UsageLog.create({
+            userId,
+            provider: usedProvider,
+            action: 'product_recommendations',
+            success: true,
+            responseTime,
+            estimatedCost: costs[usedProvider] || 0
+          });
+        } catch (logError) {
+          console.error(`[User: ${userId}] Failed to log product usage:`, logError.message);
+        }
+      }
+      
       return products;
     }
   } catch (error) {
-    console.log('❌ All AI services failed:', error.message);
+    console.error(`[User: ${userId}] AI services failed for product recommendations:`, error.message);
   }
   
-  console.log('⚠️ Using fallback products');
+  // Fallback
+  const responseTime = Date.now() - startTime;
+  if (userId) {
+    try {
+      await UsageLog.create({
+        userId,
+        provider: 'Fallback',
+        action: 'product_recommendations',
+        success: false,
+        responseTime,
+        estimatedCost: 0
+      });
+    } catch (logError) {
+      // Ignore logging errors
+    }
+  }
+  
   return getFallbackProducts(gender, analysis);
 }
 
@@ -464,7 +499,6 @@ function parseOutfitResponse(text) {
   try {
     const result = JSON.parse(text);
     if (result.outfits && Array.isArray(result.outfits)) {
-      console.log(`   Parsed ${result.outfits.length} outfits`);
       return result.outfits;
     }
   } catch {}
@@ -494,7 +528,6 @@ function parseProductResponse(text) {
   try {
     const result = JSON.parse(text);
     if (result.products && Array.isArray(result.products)) {
-      console.log(`   Parsed ${result.products.length} products`);
       return result.products;
     }
   } catch {}
@@ -522,8 +555,6 @@ function parseProductResponse(text) {
 
 function getFallbackOutfits(gender, analysis) {
   const colors = analysis?.dominantColors || ['#2C3E50', '#E74C3C'];
-  
-  console.log('   Using fallback outfits for gender:', gender);
 
   if (gender === 'male') {
     return [
@@ -740,8 +771,6 @@ function getFallbackOutfits(gender, analysis) {
 }
 
 function getFallbackProducts(gender, analysis) {
-  console.log('   Using fallback products for gender:', gender);
-
   if (gender === 'male') {
     return [
       { 
