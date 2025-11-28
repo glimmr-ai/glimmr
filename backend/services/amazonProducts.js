@@ -13,6 +13,9 @@
 const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY;
 const RAPIDAPI_HOST = 'real-time-amazon-data.p.rapidapi.com';
 
+// Track if we've already logged the missing API key warning
+let hasLoggedMissingKey = false;
+
 /**
  * Search Amazon for products
  */
@@ -27,7 +30,10 @@ export async function searchAmazonProducts(searchTerm, options = {}) {
 
   // If no API key, return affiliate search links
   if (!RAPIDAPI_KEY) {
-    console.log('⚠️ No RapidAPI key, using affiliate links');
+    if (!hasLoggedMissingKey) {
+      console.log('⚠️ No RapidAPI key, using affiliate links');
+      hasLoggedMissingKey = true;
+    }
     return generateAffiliateLinks(searchTerm, maxResults);
   }
 

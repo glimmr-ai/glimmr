@@ -292,7 +292,8 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
           name: item,
           amazonUrl: createAmazonSearchUrl(`${amazonPrefix} ${item}`)
         })),
-        shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.items.slice(0, 3).join(' ')}`)
+        // Create a better search term for "Shop All" based on the outfit's occasion
+        shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`)
       }));
       
       // Log usage
