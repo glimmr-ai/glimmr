@@ -33,7 +33,7 @@ export async function setCachedAnalysis(cacheKey, analysis) {
     const redis = getRedisClient();
     if (!redis) return false;
 
-    await redis.setex(
+    await redis.setEx(
       `${CACHE_PREFIX}${cacheKey}`,
       CACHE_TTL,
       JSON.stringify(analysis)
@@ -82,7 +82,7 @@ export async function checkRateLimit(userId, limit = 3, windowSeconds = 86400) {
     // Increment counter
     if (count === 0) {
       // First request in window, set with expiry
-      await redis.setex(key, windowSeconds, 1);
+      await redis.setEx(key, windowSeconds, '1');
     } else {
       await redis.incr(key);
     }
