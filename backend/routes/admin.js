@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import UsageLog from '../models/UsageLog.js';
 import StyleSession from '../models/StyleSession.js';
+import SystemSettings from '../models/SystemSettings.js';
 
 const router = express.Router();
 
@@ -451,6 +452,241 @@ router.post('/set-role', authenticateAdmin, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to update role: ' + error.message
+    });
+  }
+});
+
+// GET /api/admin/settings - Get all system settings
+router.get('/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const { category } = req.query;
+    
+    // Initialize defaults if none exist
+    const count = await SystemSettings.countDocuments();
+    if (count === 0) {
+      await SystemSettings.initializeDefaults();
+    }
+    
+    const query = category ? { category } : {};
+    const settings = await SystemSettings.find(query)
+      .sort({ category: 1, key: 1 })
+      .populate('updatedBy', 'profile.name email')
+      .lean();
+
+    res.json({
+      success: true,
+      data: { settings }
+    });
+  } catch (error) {
+    console.error('Get settings error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get settings: ' + error.message
+    });
+  }
+});
+
+// PUT /api/admin/settings/:key - Update a system setting
+router.put('/settings/:key', authenticateAdmin, async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { value, description } = req.body;
+
+    if (value === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'Value is required'
+      });
+    }
+
+    const setting = await SystemSettings.setSetting(
+      key,
+      value,
+      req.userId,
+      description
+    );
+
+    res.json({
+      success: true,
+      data: { setting },
+      message: `Setting "${key}" updated successfully`
+    });
+  } catch (error) {
+    console.error('Update setting error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update setting: ' + error.message
+    });
+  }
+});
+
+// POST /api/admin/settings - Create a new system setting
+router.post('/settings', authenticateAdmin, async (req, res) => {
+  try {
+    const { key, value, description, category } = req.body;
+
+    if (!key || value === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'Key and value are required'
+      });
+    }
+
+    const exists = await SystemSettings.findOne({ key });
+    if (exists) {
+      return res.status(400).json({
+        success: false,
+        message: 'Setting already exists. Use PUT to update.'
+      });
+    }
+
+    const setting = await SystemSettings.create({
+      key,
+      value,
+      description,
+      category: category || 'general',
+      updatedBy: req.userId
+    });
+
+    res.json({
+      success: true,
+      data: { setting },
+      message: `Setting "${key}" created successfully`
+    });
+  } catch (error) {
+    console.error('Create setting error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to create setting: ' + error.message
+    });
+  }
+});
+
+// PUT /api/admin/users/:userId/rate-limit - Set user-specific rate limit override
+router.put('/users/:userId/rate-limit', authenticateAdmin, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { dailyLimit, notes } = req.body;
+
+    if (dailyLimit === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'dailyLimit is required'
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      {
+        $set: {
+          'rateLimitOverride.enabled': true,
+          'rateLimitOverride.dailyLimit': dailyLimit,
+          'rateLimitOverride.notes': notes || ''
+        }
+      },
+      { new: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: { user },
+      message: `Rate limit override set for ${user.email}: ${dailyLimit === -1 ? 'unlimited' : dailyLimit + ' per day'}`
+    });
+  } catch (error) {
+    console.error('Set rate limit error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to set rate limit: ' + error.message
+    });
+  }
+});
+
+// DELETE /api/admin/users/:userId/rate-limit - Remove user rate limit override
+router.delete('/users/:userId/rate-limit', authenticateAdmin, async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      {
+        $set: {
+          'rateLimitOverride.enabled': false,
+          'rateLimitOverride.dailyLimit': null,
+          'rateLimitOverride.notes': ''
+        }
+      },
+      { new: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: { user },
+      message: `Rate limit override removed for ${user.email}`
+    });
+  } catch (error) {
+    console.error('Remove rate limit error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to remove rate limit: ' + error.message
+    });
+  }
+});
+
+// PUT /api/admin/users/:userId/subscription - Update user subscription tier
+router.put('/users/:userId/subscription', authenticateAdmin, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { tier } = req.body;
+
+    if (!['free', 'premium', 'pro'].includes(tier)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid tier. Must be: free, premium, or pro'
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      {
+        $set: {
+          'subscription.tier': tier,
+          'subscription.status': 'active'
+        }
+      },
+      { new: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: { user },
+      message: `Subscription updated for ${user.email}: ${tier}`
+    });
+  } catch (error) {
+    console.error('Update subscription error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update subscription: ' + error.message
     });
   }
 });

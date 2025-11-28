@@ -127,6 +127,29 @@ const userSchema = new mongoose.Schema({
     enum: ['user', 'admin'],
     default: 'user'
   },
+  subscription: {
+    tier: {
+      type: String,
+      enum: ['free', 'premium', 'pro'],
+      default: 'free'
+    },
+    status: {
+      type: String,
+      enum: ['active', 'cancelled', 'expired'],
+      default: 'active'
+    },
+    stripeCustomerId: String,
+    stripeSubscriptionId: String,
+    currentPeriodEnd: Date
+  },
+  rateLimitOverride: {
+    enabled: {
+      type: Boolean,
+      default: false
+    },
+    dailyLimit: Number, // If set, overrides global default
+    notes: String // Admin notes about why override was applied
+  },
   stats: {
     totalSessions: {
       type: Number,

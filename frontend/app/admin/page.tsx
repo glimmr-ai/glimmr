@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import Card from '@/components/ui/Card';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import ProviderManagement from '@/components/admin/ProviderManagement';
+import UserManagement from '@/components/admin/UserManagement';
+import SystemSettings from '@/components/admin/SystemSettings';
 import { Line, Bar, Pie } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -34,7 +36,7 @@ ChartJS.register(
   Filler
 );
 
-type TabType = 'analytics' | 'providers';
+type TabType = 'analytics' | 'users' | 'settings' | 'providers';
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<TabType>('analytics');
@@ -187,7 +189,27 @@ export default function AdminDashboard() {
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
-                📊 Analytics & Usage
+                📊 Analytics
+              </button>
+              <button
+                onClick={() => setActiveTab('users')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                  activeTab === 'users'
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                👥 User Management
+              </button>
+              <button
+                onClick={() => setActiveTab('settings')}
+                className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                  activeTab === 'settings'
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                ⚙️ System Settings
               </button>
               <button
                 onClick={() => setActiveTab('providers')}
@@ -197,14 +219,18 @@ export default function AdminDashboard() {
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
-                🤖 AI Provider Management
+                🤖 AI Providers
               </button>
             </nav>
           </div>
         </div>
 
         {/* Conditional Rendering based on active tab */}
-        {activeTab === 'providers' ? (
+        {activeTab === 'users' ? (
+          <UserManagement />
+        ) : activeTab === 'settings' ? (
+          <SystemSettings />
+        ) : activeTab === 'providers' ? (
           <ProviderManagement />
         ) : (
           <>

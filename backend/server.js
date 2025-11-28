@@ -126,7 +126,7 @@ export { redisClient };
 // INITIALIZE AI PROVIDERS
 // ========================================
 
-// Initialize AI provider configurations
+// Initialize AI provider configurations and system settings
 async function initializeAIProviders() {
   try {
     const AIProviderConfig = (await import('./models/AIProviderConfig.js')).default;
@@ -136,8 +136,19 @@ async function initializeAIProviders() {
   }
 }
 
+async function initializeSystemSettings() {
+  try {
+    const SystemSettings = (await import('./models/SystemSettings.js')).default;
+    await SystemSettings.initializeDefaults();
+    console.log('✅ System settings initialized');
+  } catch (error) {
+    console.error('⚠️  Failed to initialize system settings:', error.message);
+  }
+}
+
 // Initialize on startup
 initializeAIProviders();
+initializeSystemSettings();
 
 // ========================================
 // ROUTES

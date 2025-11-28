@@ -5,6 +5,7 @@ import fs from 'fs';
 import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
 import User from '../models/User.js';
+import SystemSettings from '../models/SystemSettings.js';
 import { analyzeStyleWithAI } from '../services/visionAnalysis.js';
 import { compressUploadedImages, generateImageHash, generateCacheKey } from '../utils/imageProcessor.js';
 import { getCachedAnalysis, setCachedAnalysis, checkRateLimit } from '../utils/cache.js';
@@ -138,17 +139,45 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       });
     }
 
-    // Check rate limit
-    const rateLimit = await checkRateLimit(req.userId, 10, 86400); // 10 per day
-    if (!rateLimit.allowed) {
-      return res.status(429).json({
-        success: false,
-        message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
-        data: {
-          limit: rateLimit.limit,
-          resetAt: rateLimit.resetAt
-        }
-      });
+    // Check rate limit (user override > subscription tier > global default)
+    const user = await User.findById(req.userId);
+    let dailyLimit, windowSeconds, rateLimit = null;
+    
+    if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
+      // User-specific override (admin set)
+      dailyLimit = user.rateLimitOverride.dailyLimit;
+      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+    } else if (user.subscription?.tier) {
+      // Subscription tier
+      const tierMap = {
+        'free': 'rate_limit_free_daily',
+        'premium': 'rate_limit_premium_daily',
+        'pro': 'rate_limit_pro_daily'
+      };
+      const settingKey = tierMap[user.subscription.tier] || 'rate_limit_free_daily';
+      dailyLimit = await SystemSettings.getSetting(settingKey, 10);
+      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+    } else {
+      // Default to free tier
+      dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
+      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+    }
+    
+    // Skip rate limit check for unlimited plans
+    if (dailyLimit === -1) {
+      console.log('✅ Unlimited plan - skipping rate limit');
+    } else {
+      rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
+      if (!rateLimit.allowed) {
+        return res.status(429).json({
+          success: false,
+          message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
+          data: {
+            limit: rateLimit.limit,
+            resetAt: rateLimit.resetAt
+          }
+        });
+      }
     }
 
     // Get photo paths
@@ -190,7 +219,14 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
           sessionId: session._id,
           analysis: cachedAnalysis,
           cached: true,
-          compressionStats: req.compressionStats
+          compressionStats: req.compressionStats,
+          ...(rateLimit && {
+            rateLimit: {
+              remaining: rateLimit.remaining,
+              limit: rateLimit.limit,
+              resetAt: rateLimit.resetAt
+            }
+          })
         }
       });
     }
@@ -235,11 +271,13 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
         analysis: session.analysis,
         cached: false,
         compressionStats: req.compressionStats,
-        rateLimit: {
-          remaining: rateLimit.remaining,
-          limit: rateLimit.limit,
-          resetAt: rateLimit.resetAt
-        }
+        ...(rateLimit && {
+          rateLimit: {
+            remaining: rateLimit.remaining,
+            limit: rateLimit.limit,
+            resetAt: rateLimit.resetAt
+          }
+        })
       }
     });
   } catch (error) {
@@ -309,17 +347,39 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
       });
     }
 
-    // Check rate limit (use same limit as new analyses)
-    const rateLimit = await checkRateLimit(req.userId, 10, 86400);
-    if (!rateLimit.allowed) {
-      return res.status(429).json({
-        success: false,
-        message: `Rate limit exceeded. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
-        data: {
-          limit: rateLimit.limit,
-          resetAt: rateLimit.resetAt
-        }
-      });
+    // Check rate limit (user override > subscription tier > global default)
+    const user = await User.findById(req.userId);
+    let dailyLimit, windowSeconds, rateLimit = null;
+    
+    if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
+      dailyLimit = user.rateLimitOverride.dailyLimit;
+      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+    } else if (user.subscription?.tier) {
+      const tierMap = {
+        'free': 'rate_limit_free_daily',
+        'premium': 'rate_limit_premium_daily',
+        'pro': 'rate_limit_pro_daily'
+      };
+      const settingKey = tierMap[user.subscription.tier] || 'rate_limit_free_daily';
+      dailyLimit = await SystemSettings.getSetting(settingKey, 10);
+      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+    } else {
+      dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
+      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+    }
+    
+    if (dailyLimit !== -1) {
+      rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
+      if (!rateLimit.allowed) {
+        return res.status(429).json({
+          success: false,
+          message: `Rate limit exceeded. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
+          data: {
+            limit: rateLimit.limit,
+            resetAt: rateLimit.resetAt
+          }
+        });
+      }
     }
 
     // Update session status
@@ -357,11 +417,13 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
         improved: analysis.confidence > (session.analysis?.confidence || 0),
         previousConfidence: session.analysis?.confidence,
         newConfidence: analysis.confidence,
-        rateLimit: {
-          remaining: rateLimit.remaining,
-          limit: rateLimit.limit,
-          resetAt: rateLimit.resetAt
-        }
+        ...(rateLimit && {
+          rateLimit: {
+            remaining: rateLimit.remaining,
+            limit: rateLimit.limit,
+            resetAt: rateLimit.resetAt
+          }
+        })
       }
     });
   } catch (error) {
