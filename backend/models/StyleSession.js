@@ -12,7 +12,12 @@ const styleSessionSchema = new mongoose.Schema({
     required: true
   }],
   analysis: {
-    // CRITICAL: Gender field for recommendations
+    // CRITICAL: Age and gender fields for recommendations
+    ageGroup: {
+      type: String,
+      enum: ['baby', 'toddler', 'child', 'teen', 'adult'],
+      default: 'adult'
+    },
     gender: {
       type: String,
       enum: ['male', 'female', 'non-binary', 'not-specified'],
