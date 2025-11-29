@@ -229,7 +229,7 @@ async function callAIWithFallback(prompt, systemPrompt) {
 /**
  * Determine age group from analysis - CRITICAL FOR APPROPRIATE RECOMMENDATIONS
  */
-function determineAgeGroup(analysis) {
+export function determineAgeGroup(analysis) {
   const ageGroup = analysis?.ageGroup || 'adult';
   const normalized = ageGroup.toLowerCase();
   

@@ -162,6 +162,51 @@ export function generateAmazonSearchUrl(searchTerm) {
 }
 
 /**
+ * Fetch first product image from Amazon search URL
+ */
+async function fetchImageFromAmazonSearch(searchUrl) {
+  try {
+    const response = await fetch(searchUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.5',
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    
+    const html = await response.text();
+    
+    // Try multiple patterns to extract product image URLs
+    // Pattern 1: Standard product image in data-image-source-density
+    let match = html.match(/data-image-source-density="1"\s+src="([^"]+)"/);
+    if (match && match[1]) {
+      return match[1];
+    }
+    
+    // Pattern 2: Image in s-image class
+    match = html.match(/class="s-image"[^>]+src="([^"]+)"/);
+    if (match && match[1]) {
+      return match[1];
+    }
+    
+    // Pattern 3: Any img with product in the URL
+    match = html.match(/<img[^>]+src="(https:\/\/m\.media-amazon\.com\/images\/I\/[^"]+)"/);
+    if (match && match[1]) {
+      return match[1];
+    }
+    
+    return null;
+  } catch (error) {
+    console.error('Failed to fetch image from Amazon:', error.message);
+    return null;
+  }
+}
+
+/**
  * Extract brand from product title
  */
 function extractBrand(title) {
@@ -184,13 +229,25 @@ function extractBrand(title) {
 /**
  * Enrich AI product recommendations with Amazon data
  */
-export async function enrichProductsWithAmazon(aiProducts) {
+export async function enrichProductsWithAmazon(aiProducts, gender = null, ageGroup = 'adult') {
   const enrichedProducts = [];
+
+  // Get gender prefix for better search results
+  const genderPrefix = gender === 'male' 
+    ? (ageGroup === 'child' || ageGroup === 'teen' ? "boys" : "mens")
+    : gender === 'female'
+    ? (ageGroup === 'child' || ageGroup === 'teen' ? "girls" : "womens")
+    : '';
 
   for (const product of aiProducts) {
     // Use the search terms from AI recommendations
     const searchTerms = product.searchTerms || [product.name];
-    const searchTerm = searchTerms[0];
+    let searchTerm = searchTerms[0];
+    
+    // Prepend gender prefix to search term for better matching
+    if (genderPrefix && !searchTerm.toLowerCase().includes(genderPrefix)) {
+      searchTerm = `${genderPrefix} ${searchTerm}`;
+    }
 
     // Search Amazon for this product
     const amazonResults = await searchAmazonProducts(searchTerm, { maxResults: 3 });
@@ -213,16 +270,19 @@ export async function enrichProductsWithAmazon(aiProducts) {
         alternatives: amazonResults.slice(1) // Other options
       });
     } else {
-      // Use affiliate search link
+      // Use affiliate search link and try to fetch image from search results
+      const searchUrl = generateAmazonSearchUrl(searchTerm);
+      const imageUrl = await fetchImageFromAmazonSearch(searchUrl);
+      
       enrichedProducts.push({
         ...product,
-        purchaseUrl: generateAmazonSearchUrl(searchTerm),
-        imageUrl: null
+        purchaseUrl: searchUrl,
+        imageUrl: imageUrl || null // Will show placeholder emoji if null
       });
     }
 
     // Rate limiting delay
-    await new Promise(resolve => setTimeout(resolve, 300));
+    await new Promise(resolve => setTimeout(resolve, 500));
   }
 
   return enrichedProducts;

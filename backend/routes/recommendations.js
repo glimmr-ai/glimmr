@@ -1,7 +1,7 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
-import { generateAIOutfitRecommendations, generateAIProductRecommendations } from '../services/aiRecommendations.js';
+import { generateAIOutfitRecommendations, generateAIProductRecommendations, determineAgeGroup } from '../services/aiRecommendations.js';
 import { enrichProductsWithAmazon, generateAmazonSearchUrl } from '../services/amazonProducts.js';
 
 const router = express.Router();
@@ -60,7 +60,9 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
     // Enrich products with Amazon data (prices, images, links)
     let products;
     try {
-      products = await enrichProductsWithAmazon(aiProducts);
+      const gender = session.analysis?.gender || null;
+      const ageGroup = determineAgeGroup(session.analysis);
+      products = await enrichProductsWithAmazon(aiProducts, gender, ageGroup);
     } catch (error) {
       console.error('Amazon enrichment failed, using AI products:', error.message);
       // Add Amazon search links as fallback
@@ -155,7 +157,9 @@ router.post('/refresh/:sessionId', authenticate, async (req, res) => {
     
     let products;
     try {
-      products = await enrichProductsWithAmazon(aiProducts);
+      const gender = session.analysis?.gender || null;
+      const ageGroup = determineAgeGroup(session.analysis);
+      products = await enrichProductsWithAmazon(aiProducts, gender, ageGroup);
     } catch {
       products = aiProducts.map(product => ({
         ...product,

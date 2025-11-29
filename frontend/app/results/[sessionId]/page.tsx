@@ -44,6 +44,7 @@ interface OutfitRecommendation {
   colors: string[];
   styleNotes?: string;
   searchTerms?: string[];
+  shopAllUrl?: string;
 }
 
 interface ProductRecommendation {
@@ -95,6 +96,7 @@ export default function ResultsPage() {
   const [activeTab, setActiveTab] = useState<'analysis' | 'outfits' | 'products'>('analysis');
   const [isGeneratingRecommendations, setIsGeneratingRecommendations] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
   useEffect(() => {
@@ -188,6 +190,34 @@ export default function ResultsPage() {
 
   const handleNewAnalysis = () => {
     router.push('/analyze');
+  };
+
+  const handleRefreshRecommendations = async () => {
+    setIsRefreshing(true);
+    try {
+      const token = localStorage.getItem('token');
+      console.log('Refreshing recommendations for session:', sessionId);
+      
+      const response = await axios.post(
+        getApiUrl(`recommendations/refresh/${sessionId}`),
+        {},
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        }
+      );
+      
+      console.log('Refresh response:', response.data);
+      setSessionData(response.data.data.session);
+      setToast({ message: '✅ Recommendations refreshed successfully!', type: 'success' });
+    } catch (err: any) {
+      console.error('Failed to refresh recommendations:', err);
+      const errorMsg = err.response?.data?.message || 'Failed to refresh recommendations. Please try again.';
+      setToast({ message: errorMsg, type: 'error' });
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   // Get Amazon link for a product
@@ -501,7 +531,25 @@ export default function ResultsPage() {
         {activeTab === 'outfits' && (
           <div>
             {sessionData.recommendations?.outfits && sessionData.recommendations.outfits.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <>
+                <div className="flex justify-between items-center mb-6">
+                  <h2 className="text-2xl font-semibold text-gray-900">Outfit Recommendations</h2>
+                  <Button
+                    variant="secondary"
+                    onClick={handleRefreshRecommendations}
+                    disabled={isRefreshing}
+                  >
+                    {isRefreshing ? (
+                      <>
+                        <LoadingSpinner size="sm" className="mr-2" />
+                        Refreshing...
+                      </>
+                    ) : (
+                      <>🔄 Refresh</>
+                    )}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {sessionData.recommendations.outfits.map((outfit) => (
                   <Card key={outfit.id} className="overflow-hidden">
                     {/* Outfit Image */}
@@ -557,7 +605,7 @@ export default function ResultsPage() {
                         {/* Shop All Button */}
                         <div className="pt-4 border-t border-gray-100">
                           <a
-                            href={createAmazonSearchUrl(outfit.items.join(' '))}
+                            href={outfit.shopAllUrl || createAmazonSearchUrl(outfit.items.join(' '))}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white px-4 py-2 rounded-lg hover:from-purple-700 hover:to-pink-700 transition-all text-sm font-medium"
@@ -572,7 +620,8 @@ export default function ResultsPage() {
                     </div>
                   </Card>
                 ))}
-              </div>
+                </div>
+              </>
             ) : (
               <Card className="text-center py-12">
                 <div className="text-6xl mb-4">👔</div>
@@ -609,7 +658,25 @@ export default function ResultsPage() {
         {activeTab === 'products' && (
           <div>
             {sessionData.recommendations?.products && sessionData.recommendations.products.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <>
+                <div className="flex justify-between items-center mb-6">
+                  <h2 className="text-2xl font-semibold text-gray-900">Product Recommendations</h2>
+                  <Button
+                    variant="secondary"
+                    onClick={handleRefreshRecommendations}
+                    disabled={isRefreshing}
+                  >
+                    {isRefreshing ? (
+                      <>
+                        <LoadingSpinner size="sm" className="mr-2" />
+                        Refreshing...
+                      </>
+                    ) : (
+                      <>🔄 Refresh</>
+                    )}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {sessionData.recommendations.products.map((product) => (
                   <a
                     key={product.id}
@@ -627,13 +694,6 @@ export default function ResultsPage() {
                             alt={product.name}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
-                          {/* Amazon Badge */}
-                          <div className="absolute top-2 right-2 bg-white px-2 py-1 rounded-full shadow-md flex items-center gap-1">
-                            <svg className="w-4 h-4 text-orange-500" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                            </svg>
-                            <span className="text-xs font-medium text-gray-600">Amazon</span>
-                          </div>
                         </div>
                       ) : (
                         <div className="aspect-square bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center">
@@ -691,18 +751,16 @@ export default function ResultsPage() {
                           <Badge variant="secondary" className="text-xs">
                             {product.category}
                           </Badge>
-                          <span className="text-purple-600 text-sm font-medium flex items-center gap-1 group-hover:underline">
+                          <span className="text-purple-600 text-sm font-medium group-hover:underline">
                             Shop Now
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                            </svg>
                           </span>
                         </div>
                       </div>
                     </Card>
                   </a>
                 ))}
-              </div>
+                </div>
+              </>
             ) : (
               <Card className="text-center py-12">
                 <div className="text-6xl mb-4">🛍️</div>

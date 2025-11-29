@@ -79,6 +79,7 @@ AIProviderConfigSchema.index({ enabled: 1, priority: -1 });
 
 // Static method to get active providers in priority order
 AIProviderConfigSchema.statics.getActiveProviders = async function() {
+  // Only return providers that are explicitly enabled
   return await this.find({ enabled: true })
     .sort({ priority: -1, costPerRequest: 1 })
     .lean();
@@ -107,7 +108,7 @@ AIProviderConfigSchema.statics.initializeDefaults = async function() {
     },
     {
       provider: 'perplexity',
-      enabled: true,
+      enabled: false, // Disabled by default - requires subscription
       priority: 90,
       displayName: 'Perplexity Pro',
       costPerRequest: 0.005,
@@ -121,7 +122,7 @@ AIProviderConfigSchema.statics.initializeDefaults = async function() {
     },
     {
       provider: 'openai',
-      enabled: true,
+      enabled: false, // Disabled by default - requires API key and credits
       priority: 80,
       displayName: 'OpenAI GPT-4',
       costPerRequest: 0.015,
