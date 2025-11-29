@@ -14,6 +14,11 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // ========================================
+// TRUST PROXY (Required for Railway/Heroku/etc)
+// ========================================
+app.set('trust proxy', 1);
+
+// ========================================
 // SECURITY MIDDLEWARE
 // ========================================
 
