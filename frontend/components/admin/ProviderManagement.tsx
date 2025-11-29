@@ -5,6 +5,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Badge from '@/components/ui/Badge';
+import { getApiUrl } from '@/lib/api-config';
 
 interface AIProvider {
   _id: string;
@@ -57,7 +58,7 @@ export default function ProviderManagement() {
   const fetchProviders = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:5001/api/admin/providers', {
+      const response = await fetch(getApiUrl('admin/providers'), {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -79,7 +80,7 @@ export default function ProviderManagement() {
     setFetchingPricing(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:5001/api/admin/providers/pricing', {
+      const response = await fetch(getApiUrl('admin/providers/pricing'), {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -107,7 +108,7 @@ export default function ProviderManagement() {
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(
-        `http://localhost:5001/api/admin/providers/${providerId}`,
+        getApiUrl(`admin/providers/${providerId}`),
         {
           method: 'PUT',
           headers: {
@@ -158,7 +159,7 @@ export default function ProviderManagement() {
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(
-        'http://localhost:5001/api/admin/providers/reset',
+        getApiUrl('admin/providers/reset'),
         {
           method: 'POST',
           headers: {
