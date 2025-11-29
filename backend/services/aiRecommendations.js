@@ -7,6 +7,8 @@ let openaiClient = null;
 let openaiChecked = false;
 let anthropicClient = null;
 let anthropicChecked = false;
+let geminiClient = null;
+let geminiChecked = false;
 
 // Amazon affiliate tag - CHANGE THIS TO YOUR OWN TAG
 const AMAZON_AFFILIATE_TAG = 'glimmr25-20';
@@ -196,33 +198,106 @@ async function callClaude(prompt, systemPrompt = 'You are a helpful assistant.')
 }
 
 /**
- * Call AI with fallback chain: Perplexity → OpenAI → Claude
+ * Get Gemini client
+ */
+async function getGeminiClient() {
+  if (geminiChecked) return geminiClient;
+  geminiChecked = true;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const { GoogleGenerativeAI } = await import('@google/generative-ai');
+    geminiClient = new GoogleGenerativeAI(apiKey);
+    return geminiClient;
+  } catch (error) {
+    console.error('   ❌ Gemini init failed:', error.message);
+    return null;
+  }
+}
+
+/**
+ * Call Gemini API
+ */
+async function callGemini(prompt, systemPrompt = 'You are a helpful assistant.') {
+  const client = await getGeminiClient();
+  if (!client) return null;
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001'];
+  
+  for (const model of models) {
+    try {
+      const genModel = client.getGenerativeModel({ model });
+      const result = await genModel.generateContent(`${systemPrompt}\n\n${prompt}`);
+      const response = result.response;
+      return response.text();
+    } catch (error) {
+      if (error.message?.includes('does not exist')) {
+        continue;
+      }
+      // Try next model
+    }
+  }
+  
+  return null;
+}
+
+/**
+ * Call AI with fallback chain based on database configuration
  */
 async function callAIWithFallback(prompt, systemPrompt) {
   let response = null;
   let provider = null;
 
-  // Priority 1: Perplexity
-  response = await callPerplexity(prompt, systemPrompt);
-  if (response) {
-    provider = 'Perplexity';
-    return { response, provider };
+  // Load active providers from database
+  try {
+    const AIProviderConfig = (await import('../models/AIProviderConfig.js')).default;
+    const activeProviders = await AIProviderConfig.getActiveProviders();
+    
+    console.log('🤖 Active AI Providers:', activeProviders.map(p => ({ name: p.displayName, enabled: p.enabled })));
+    
+    // Try each active provider in priority order
+    for (const providerConfig of activeProviders) {
+      const providerName = providerConfig.provider.toLowerCase();
+      
+      if (providerName === 'perplexity') {
+        response = await callPerplexity(prompt, systemPrompt);
+        if (response) {
+          provider = 'Perplexity';
+          console.log('✅ Using Perplexity for AI recommendations');
+          return { response, provider };
+        }
+      } else if (providerName === 'openai') {
+        response = await callOpenAI(prompt, systemPrompt);
+        if (response) {
+          provider = 'OpenAI';
+          console.log('✅ Using OpenAI for AI recommendations');
+          return { response, provider };
+        }
+      } else if (providerName === 'anthropic') {
+        response = await callClaude(prompt, systemPrompt);
+        if (response) {
+          provider = 'Claude';
+          console.log('✅ Using Claude for AI recommendations');
+          return { response, provider };
+        }
+      } else if (providerName === 'gemini') {
+        response = await callGemini(prompt, systemPrompt);
+        if (response) {
+          provider = 'Gemini';
+          console.log('✅ Using Gemini for AI recommendations');
+          return { response, provider };
+        }
+      }
+    }
+  } catch (error) {
+    console.error('❌ Error loading AI providers from database:', error.message);
   }
 
-  // Priority 2: OpenAI
-  response = await callOpenAI(prompt, systemPrompt);
-  if (response) {
-    provider = 'OpenAI';
-    return { response, provider };
-  }
-
-  // Priority 3: Claude
-  response = await callClaude(prompt, systemPrompt);
-  if (response) {
-    provider = 'Claude';
-    return { response, provider };
-  }
-
+  console.warn('⚠️ No active AI providers available, recommendations will fail');
   return { response: null, provider: null };
 }
 
