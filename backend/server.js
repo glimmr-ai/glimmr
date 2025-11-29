@@ -259,7 +259,6 @@ app.listen(PORT, () => {
   console.log(`🏥 Health Check:  http://localhost:${PORT}/api/health`);
   console.log(`🔐 Auth Endpoint: http://localhost:${PORT}/api/auth/*`);
   console.log(`🌍 Environment:   ${process.env.NODE_ENV}`);
-  console.log(`✅ CORS Enabled:  localhost:3000, localhost:3001`);
   console.log('═══════════════════════════════════════════════════');
   console.log('');
   console.log('📚 Available Routes:');
