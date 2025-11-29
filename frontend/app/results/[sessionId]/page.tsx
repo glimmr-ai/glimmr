@@ -531,25 +531,7 @@ export default function ResultsPage() {
         {activeTab === 'outfits' && (
           <div>
             {sessionData.recommendations?.outfits && sessionData.recommendations.outfits.length > 0 ? (
-              <>
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-2xl font-semibold text-gray-900">Outfit Recommendations</h2>
-                  <Button
-                    variant="secondary"
-                    onClick={handleRefreshRecommendations}
-                    disabled={isRefreshing}
-                  >
-                    {isRefreshing ? (
-                      <>
-                        <LoadingSpinner size="sm" className="mr-2" />
-                        Refreshing...
-                      </>
-                    ) : (
-                      <>🔄 Refresh</>
-                    )}
-                  </Button>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {sessionData.recommendations.outfits.map((outfit) => (
                   <Card key={outfit.id} className="overflow-hidden">
                     {/* Outfit Image */}
@@ -620,8 +602,7 @@ export default function ResultsPage() {
                     </div>
                   </Card>
                 ))}
-                </div>
-              </>
+              </div>
             ) : (
               <Card className="text-center py-12">
                 <div className="text-6xl mb-4">👔</div>
@@ -658,25 +639,7 @@ export default function ResultsPage() {
         {activeTab === 'products' && (
           <div>
             {sessionData.recommendations?.products && sessionData.recommendations.products.length > 0 ? (
-              <>
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-2xl font-semibold text-gray-900">Product Recommendations</h2>
-                  <Button
-                    variant="secondary"
-                    onClick={handleRefreshRecommendations}
-                    disabled={isRefreshing}
-                  >
-                    {isRefreshing ? (
-                      <>
-                        <LoadingSpinner size="sm" className="mr-2" />
-                        Refreshing...
-                      </>
-                    ) : (
-                      <>🔄 Refresh</>
-                    )}
-                  </Button>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {sessionData.recommendations.products.map((product) => (
                   <a
                     key={product.id}
@@ -759,8 +722,7 @@ export default function ResultsPage() {
                     </Card>
                   </a>
                 ))}
-                </div>
-              </>
+              </div>
             ) : (
               <Card className="text-center py-12">
                 <div className="text-6xl mb-4">🛍️</div>
