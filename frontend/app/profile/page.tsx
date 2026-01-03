@@ -49,7 +49,6 @@ export default function ProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>('overview');
-  const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [stylePreferences, setStylePreferences] = useState<string[]>([]);
@@ -62,7 +61,7 @@ export default function ProfilePage() {
   const [occasions, setOccasions] = useState<string[]>([]);
   const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
-  const { profile, loading: profileLoading } = useProfile();
+  const { profile, loading: profileLoading, refresh } = useProfile();
 
   useEffect(() => {
     const load = async () => {
@@ -108,14 +107,16 @@ export default function ProfilePage() {
   }, [profile]);
 
   const handleUpdateProfile = async () => {
-    if (!editName.trim()) return;
-    
     setIsSaving(true);
     try {
-      const token = getToken();
+      // Ensure favorite colors input is parsed before saving
+      const colors = favoriteColorsInput.split(',').map(s => s.trim()).filter(Boolean);
+      setFavoriteColors(colors);
+
+      const nameToSend = editName.trim() || user?.name || '';
       const preferences = {
         stylePreferences,
-        favoriteColors,
+        favoriteColors: colors,
         priceRange,
         ethnicInterest,
         ethnicRegion,
@@ -123,12 +124,15 @@ export default function ProfilePage() {
         occasions
       };
 
-      await axios.put(getApiUrl('user/profile'), 
-        { name: editName, preferences },
+      console.log('Saving profile payload:', { name: nameToSend, preferences });
+      const resp = await axios.put(getApiUrl('user/profile'),
+        { name: nameToSend, preferences },
         { headers: getAuthHeaders() }
       );
-      setUser(prev => prev ? { ...prev, name: editName } : null);
-      setIsEditing(false);
+      console.log('Profile save response:', resp.data);
+      // Refresh the global profile cache so other components see updated preferences
+      try { await refresh(); } catch (e) { /* ignore refresh errors */ }
+      setUser(prev => prev ? { ...prev, name: nameToSend } : null);
       setToast({ message: 'Profile updated successfully!', type: 'success' });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to update profile');
@@ -491,35 +495,15 @@ export default function ProfilePage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Name
                   </label>
-                  {isEditing ? (
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                      />
-                      <Button onClick={handleUpdateProfile} disabled={isSaving}>
-                        {isSaving ? 'Saving...' : 'Save'}
-                      </Button>
-                      <Button variant="secondary" onClick={() => {
-                        setIsEditing(false);
-                        setEditName(user?.name || '');
-                      }}>
-                        Cancel
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-900">{user?.name}</span>
-                      <button
-                        onClick={() => setIsEditing(true)}
-                        className="text-purple-600 hover:text-purple-700 font-medium"
-                      >
-                        Edit
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    />
+                    <p className="text-sm text-gray-500 self-center">Use the "Save Changes" button below to persist.</p>
+                  </div>
                 </div>
 
                 <div>
@@ -639,13 +623,23 @@ export default function ProfilePage() {
               <h3 className="text-xl font-semibold text-gray-900 mb-6">Account</h3>
               
               <div className="space-y-4">
-                <Button 
-                  variant="secondary" 
-                  onClick={handleLogout}
-                  className="w-full justify-center"
-                >
-                  Log Out
-                </Button>
+                <div className="flex flex-col gap-3">
+                  <Button
+                    onClick={handleUpdateProfile}
+                    disabled={isSaving}
+                    className="w-full justify-center"
+                  >
+                    {isSaving ? 'Saving...' : 'Save Changes'}
+                  </Button>
+
+                  <Button 
+                    variant="secondary" 
+                    onClick={handleLogout}
+                    className="w-full justify-center"
+                  >
+                    Log Out
+                  </Button>
+                </div>
                 
                 <button
                   className="w-full py-2 text-red-600 hover:text-red-700 font-medium"

@@ -120,6 +120,14 @@ const userSchema = new mongoose.Schema({
         enum: ['budget', 'mid', 'luxury'],
         default: 'mid'
       }
+      ,
+      ethnicInterest: {
+        type: Boolean,
+        default: false
+      },
+      ethnicRegion: String,
+      preferredRetailers: [String],
+      occasions: [String]
     }
   },
   role: {
