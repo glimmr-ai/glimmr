@@ -7,6 +7,7 @@ import axios from 'axios';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { API_URL } from '@/lib/api-config';
+import { getToken } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -92,7 +93,7 @@ export default function LoginPage() {
       }
       
       // Verify it was stored correctly
-      const storedToken = localStorage.getItem('token');
+      const storedToken = getToken();
       console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');
       
       // Redirect to analyze page

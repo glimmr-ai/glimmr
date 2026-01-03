@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { useProfile } from '@/lib/hooks';
 
 export default function Header() {
   const router = useRouter();
@@ -11,50 +12,23 @@ export default function Header() {
   const [userName, setUserName] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { profile, loading: profileLoading } = useProfile();
 
   useEffect(() => {
-    const fetchUserData = async () => {
-      const token = localStorage.getItem('token');
-      setIsAuthenticated(!!token);
-      
-      if (!token) return;
-      
-      // Try to get user from localStorage first
-      const userStr = localStorage.getItem('user');
-      if (userStr) {
-        try {
-          const userData = JSON.parse(userStr);
-          setUserName(userData.name || 'User');
-          setIsAdmin(userData.role === 'admin');
-          console.log('👤 User data from localStorage:', { name: userData.name, role: userData.role, isAdmin: userData.role === 'admin' });
-          return;
-        } catch (e) {
-          // Fall through to API fetch
-        }
-      }
-      
-      // If not in localStorage, fetch from API
-      try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/auth/me`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        if (response.ok) {
-          const data = await response.json();
-          if (data.data?.user) {
-            setUserName(data.data.user.name || 'User');
-            setIsAdmin(data.data.user.role === 'admin');
-            localStorage.setItem('user', JSON.stringify(data.data.user));
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch user data:', error);
-        setUserName('User');
-      }
-    };
-    
-    fetchUserData();
-  }, [pathname]);
+    if (profileLoading) return;
+
+    if (profile) {
+      setIsAuthenticated(true);
+      setUserName(profile.name || 'User');
+      setIsAdmin(profile.role === 'admin');
+      try { localStorage.setItem('user', JSON.stringify(profile)); } catch (e) {}
+    } else {
+      setIsAuthenticated(false);
+      setUserName('');
+      setIsAdmin(false);
+      localStorage.removeItem('user');
+    }
+  }, [profile, profileLoading, pathname]);
 
   const handleLogout = () => {
     localStorage.removeItem('token');

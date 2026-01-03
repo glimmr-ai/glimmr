@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Card from '@/components/ui/Card';
+import { getAuthHeaders } from '@/lib/api';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -146,9 +147,8 @@ export default function UserManagement() {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/users`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders()
       });
 
       if (!response.ok) throw new Error('Failed to fetch users');
@@ -164,13 +164,12 @@ export default function UserManagement() {
 
   const handleSetRateLimit = async (userId: string, dailyLimit: number, notes: string) => {
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/${userId}/rate-limit`,
         {
           method: 'PUT',
           headers: {
-            'Authorization': `Bearer ${token}`,
+            ...getAuthHeaders(),
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ dailyLimit, notes })
@@ -189,12 +188,11 @@ export default function UserManagement() {
     if (!confirm('Remove rate limit override? User will revert to their tier default.')) return;
 
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/${userId}/rate-limit`,
         {
           method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: getAuthHeaders()
         }
       );
 
@@ -210,13 +208,12 @@ export default function UserManagement() {
     if (!confirm(`Change subscription tier to ${newTier}?`)) return;
 
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/${userId}/subscription`,
         {
           method: 'PUT',
           headers: {
-            'Authorization': `Bearer ${token}`,
+            ...getAuthHeaders(),
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ tier: newTier })

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
+import { getToken, getAuthHeaders } from '@/lib/api';
 import { getApiUrl } from '@/lib/api-config';
 
 // Import components
@@ -107,11 +108,8 @@ export default function ResultsPage() {
 
   const fetchSessionResults = async () => {
     try {
-      const token = localStorage.getItem('token');
       const response = await axios.get(getApiUrl(`analysis/session/${sessionId}`), {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers: getAuthHeaders()
       });
       setSessionData(response.data.data.session);
     } catch (err: any) {
@@ -125,7 +123,7 @@ export default function ResultsPage() {
   const handleGenerateRecommendations = async () => {
     setIsGeneratingRecommendations(true);
     try {
-      const token = localStorage.getItem('token');
+      const token = getToken();
       console.log('Generating recommendations for session:', sessionId);
       
       const response = await axios.post(
@@ -133,7 +131,7 @@ export default function ResultsPage() {
         {},
         {
           headers: {
-            'Authorization': `Bearer ${token}`
+            ...getAuthHeaders()
           }
         }
       );
@@ -154,7 +152,6 @@ export default function ResultsPage() {
   const handleRetryAnalysis = async () => {
     setIsRetrying(true);
     try {
-      const token = localStorage.getItem('token');
       console.log('Retrying analysis for session:', sessionId);
       
       const response = await axios.post(
@@ -162,7 +159,7 @@ export default function ResultsPage() {
         {},
         {
           headers: {
-            'Authorization': `Bearer ${token}`
+            ...getAuthHeaders()
           }
         }
       );
@@ -195,7 +192,6 @@ export default function ResultsPage() {
   const handleRefreshRecommendations = async () => {
     setIsRefreshing(true);
     try {
-      const token = localStorage.getItem('token');
       console.log('Refreshing recommendations for session:', sessionId);
       
       const response = await axios.post(
@@ -203,7 +199,7 @@ export default function ResultsPage() {
         {},
         {
           headers: {
-            'Authorization': `Bearer ${token}`
+            ...getAuthHeaders()
           }
         }
       );
