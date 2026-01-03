@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Badge from '@/components/ui/Badge';
 import { getApiUrl } from '@/lib/api-config';
+import { getAuthHeaders } from '@/lib/api';
 
 interface AIProvider {
   _id: string;
@@ -56,12 +57,9 @@ export default function ProviderManagement() {
   }, []);
 
   const fetchProviders = async () => {
-    try {
-      const token = localStorage.getItem('token');
+      try {
       const response = await fetch(getApiUrl('admin/providers'), {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: getAuthHeaders(),
       });
 
       if (!response.ok) throw new Error('Failed to fetch providers');
@@ -79,11 +77,8 @@ export default function ProviderManagement() {
   const fetchLivePricing = async () => {
     setFetchingPricing(true);
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(getApiUrl('admin/providers/pricing'), {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: getAuthHeaders(),
       });
 
       if (!response.ok) throw new Error('Failed to fetch live pricing');
@@ -106,14 +101,13 @@ export default function ProviderManagement() {
     setSuccess('');
 
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(
         getApiUrl(`admin/providers/${providerId}`),
         {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            ...getAuthHeaders(),
           },
           body: JSON.stringify(updates),
         }
@@ -157,14 +151,11 @@ export default function ProviderManagement() {
     setSuccess('');
 
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch(
         getApiUrl('admin/providers/reset'),
         {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers: getAuthHeaders(),
         }
       );
 

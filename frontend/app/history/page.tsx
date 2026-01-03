@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
+import { getToken, getAuthHeaders } from '@/lib/api';
 import Card from '@/components/ui/Card';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Badge from '@/components/ui/Badge';
@@ -33,7 +34,7 @@ export default function HistoryPage() {
 
   useEffect(() => {
     // Check authentication
-    const token = localStorage.getItem('token');
+    const token = getToken();
     if (!token) {
       router.push('/login');
       return;
@@ -43,11 +44,8 @@ export default function HistoryPage() {
 
   const fetchHistory = async () => {
     try {
-      const token = localStorage.getItem('token');
       const response = await axios.get(getApiUrl('user/sessions'), {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers: getAuthHeaders()
       });
       setSessions(response.data.data.sessions || []);
     } catch (err: any) {

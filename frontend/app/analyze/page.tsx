@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
+import { getToken, getAuthHeaders } from '@/lib/api';
 import PhotoUpload from '@/components/upload/PhotoUpload';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { getApiUrl } from '@/lib/api-config';
@@ -18,10 +19,10 @@ export default function AnalyzePage() {
 
   useEffect(() => {
     // Check authentication on mount
-    const token = localStorage.getItem('token');
+    const token = getToken();
     console.log('🔑 Token exists:', !!token);
     console.log('🔑 Token value:', token?.substring(0, 20) + '...');
-    
+
     if (!token) {
       console.log('❌ No token found, redirecting to login');
       router.push('/login');
@@ -53,19 +54,19 @@ export default function AnalyzePage() {
       });
 
       // Get token for authentication
-      const token = localStorage.getItem('token');
-      
+      const token = getToken();
+
       if (!token) {
         throw new Error('No authentication token found. Please log in again.');
       }
-      
+
       console.log('📤 Uploading', uploadedPhotos.length, 'photos...');
       console.log('🔑 Using token:', token.substring(0, 20) + '...');
-      
+
       const response = await axios.post(getApiUrl('analysis/analyze'), formData, {
         headers: {
+          ...getAuthHeaders(),
           'Content-Type': 'multipart/form-data',
-          'Authorization': `Bearer ${token}`
         },
         onUploadProgress: (progressEvent) => {
           const progress = progressEvent.total 

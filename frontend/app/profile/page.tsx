@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
+import { useProfile } from '@/lib/hooks';
+import { getToken, getAuthHeaders } from '@/lib/api';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
@@ -47,61 +49,90 @@ export default function ProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>('overview');
-  const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [stylePreferences, setStylePreferences] = useState<string[]>([]);
+  const [favoriteColorsInput, setFavoriteColorsInput] = useState('');
+  const [favoriteColors, setFavoriteColors] = useState<string[]>([]);
+  const [priceRange, setPriceRange] = useState<'budget'|'mid'|'luxury'>('mid');
+  const [ethnicInterest, setEthnicInterest] = useState(false);
+  const [ethnicRegion, setEthnicRegion] = useState('');
+  const [preferredRetailers, setPreferredRetailers] = useState<string[]>([]);
+  const [occasions, setOccasions] = useState<string[]>([]);
   const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
+  const { profile, loading: profileLoading, refresh } = useProfile();
+
   useEffect(() => {
-    fetchUserData();
-  }, []);
+    const load = async () => {
+      try {
+        const token = getToken();
+        if (!token) {
+          router.push('/login');
+          return;
+        }
 
-  const fetchUserData = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        router.push('/login');
-        return;
+        if (profile) {
+          setUser(profile as any);
+          setEditName((profile as any).name || '');
+          const prefs = (profile as any).preferences || {};
+          setStylePreferences(prefs.stylePreferences || []);
+          setFavoriteColors(prefs.favoriteColors || []);
+          setFavoriteColorsInput((prefs.favoriteColors || []).join(', '));
+          setPriceRange(prefs.priceRange || 'mid');
+          setEthnicInterest(prefs.ethnicInterest || false);
+          setEthnicRegion(prefs.ethnicRegion || '');
+          setPreferredRetailers(prefs.preferredRetailers || []);
+          setOccasions(prefs.occasions || []);
+        }
+
+        const sessionsResponse = await axios.get(getApiUrl('user/sessions'), {
+          headers: getAuthHeaders()
+        });
+        setSessions(sessionsResponse.data.data.sessions || []);
+      } catch (err: any) {
+        console.error('Failed to load profile/sessions:', err);
+        if (err.response?.status === 401) {
+          localStorage.removeItem('token');
+          router.push('/login');
+        } else {
+          setError(err.response?.data?.message || 'Failed to load profile');
+        }
+      } finally {
+        setIsLoading(false);
       }
+    };
 
-      // Fetch user profile
-      const userResponse = await axios.get(getApiUrl('auth/me'), {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      setUser(userResponse.data.data.user);
-      setEditName(userResponse.data.data.user.name);
-
-      // Fetch analysis history
-      const sessionsResponse = await axios.get(getApiUrl('user/sessions'), {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      setSessions(sessionsResponse.data.data.sessions || []);
-
-    } catch (err: any) {
-      console.error('Failed to load profile:', err);
-      if (err.response?.status === 401) {
-        localStorage.removeItem('token');
-        router.push('/login');
-      } else {
-        setError(err.response?.data?.message || 'Failed to load profile');
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    load();
+  }, [profile]);
 
   const handleUpdateProfile = async () => {
-    if (!editName.trim()) return;
-    
     setIsSaving(true);
     try {
-      const token = localStorage.getItem('token');
-      await axios.put(getApiUrl('user/profile'), 
-        { name: editName },
-        { headers: { 'Authorization': `Bearer ${token}` } }
+      // Ensure favorite colors input is parsed before saving
+      const colors = favoriteColorsInput.split(',').map(s => s.trim()).filter(Boolean);
+      setFavoriteColors(colors);
+
+      const nameToSend = editName.trim() || user?.name || '';
+      const preferences = {
+        stylePreferences,
+        favoriteColors: colors,
+        priceRange,
+        ethnicInterest,
+        ethnicRegion,
+        preferredRetailers,
+        occasions
+      };
+
+      console.log('Saving profile payload:', { name: nameToSend, preferences });
+      const resp = await axios.put(getApiUrl('user/profile'),
+        { name: nameToSend, preferences },
+        { headers: getAuthHeaders() }
       );
-      setUser(prev => prev ? { ...prev, name: editName } : null);
-      setIsEditing(false);
+      console.log('Profile save response:', resp.data);
+      // Refresh the global profile cache so other components see updated preferences
+      try { await refresh(); } catch (e) { /* ignore refresh errors */ }
+      setUser(prev => prev ? { ...prev, name: nameToSend } : null);
       setToast({ message: 'Profile updated successfully!', type: 'success' });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to update profile');
@@ -111,13 +142,22 @@ export default function ProfilePage() {
     }
   };
 
+  const toggleArrayValue = (arr: string[], setArr: (v: string[]) => void, value: string) => {
+    if (arr.includes(value)) setArr(arr.filter(a => a !== value));
+    else setArr([...arr, value]);
+  };
+
+  const handleFavoriteColorsSave = () => {
+    const colors = favoriteColorsInput.split(',').map(s => s.trim()).filter(Boolean);
+    setFavoriteColors(colors);
+  };
+
   const handleDeleteSession = async (sessionId: string) => {
     if (!confirm('Are you sure you want to delete this analysis?')) return;
     
     try {
-      const token = localStorage.getItem('token');
       await axios.delete(getApiUrl(`analysis/session/${sessionId}`), {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders()
       });
       setSessions(prev => prev.filter(s => s._id !== sessionId));
     } catch (err: any) {
@@ -455,35 +495,15 @@ export default function ProfilePage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Name
                   </label>
-                  {isEditing ? (
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                      />
-                      <Button onClick={handleUpdateProfile} disabled={isSaving}>
-                        {isSaving ? 'Saving...' : 'Save'}
-                      </Button>
-                      <Button variant="secondary" onClick={() => {
-                        setIsEditing(false);
-                        setEditName(user?.name || '');
-                      }}>
-                        Cancel
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-900">{user?.name}</span>
-                      <button
-                        onClick={() => setIsEditing(true)}
-                        className="text-purple-600 hover:text-purple-700 font-medium"
-                      >
-                        Edit
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    />
+                    <p className="text-sm text-gray-500 self-center">Use the "Save Changes" button below to persist.</p>
+                  </div>
                 </div>
 
                 <div>
@@ -508,26 +528,92 @@ export default function ProfilePage() {
               <h3 className="text-xl font-semibold text-gray-900 mb-6">Preferences</h3>
               
               <div className="space-y-4">
-                <div className="flex items-center justify-between py-3 border-b border-gray-100">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <p className="font-medium text-gray-900">Email Notifications</p>
-                    <p className="text-sm text-gray-500">Receive style tips and updates</p>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Style Preferences</label>
+                    <div className="flex flex-wrap gap-2">
+                      {['Classic','Bohemian','Minimalist','Romantic','Edgy','Glam','Traditional','Modern','Vintage','Sporty'].map(s => (
+                        <button
+                          key={s}
+                          onClick={() => toggleArrayValue(stylePreferences, setStylePreferences, s)}
+                          className={`px-3 py-1 rounded-full border ${stylePreferences.includes(s) ? 'bg-purple-600 text-white' : 'bg-white text-gray-700'}`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" className="sr-only peer" defaultChecked />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
-                  </label>
-                </div>
 
-                <div className="flex items-center justify-between py-3 border-b border-gray-100">
                   <div>
-                    <p className="font-medium text-gray-900">Product Recommendations</p>
-                    <p className="text-sm text-gray-500">Show shopping suggestions</p>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Favorite Colors (comma separated)</label>
+                    <input
+                      type="text"
+                      value={favoriteColorsInput}
+                      onChange={(e) => setFavoriteColorsInput(e.target.value)}
+                      onBlur={handleFavoriteColorsSave}
+                      placeholder="e.g. navy, blush, gold"
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg"
+                    />
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {favoriteColors.map(c => (
+                        <span key={c} className="px-2 py-1 bg-gray-100 rounded-full text-sm">{c}</span>
+                      ))}
+                    </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" className="sr-only peer" defaultChecked />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
-                  </label>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Price Range</label>
+                    <select value={priceRange} onChange={(e) => setPriceRange(e.target.value as any)} className="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                      <option value="budget">Budget</option>
+                      <option value="mid">Mid</option>
+                      <option value="luxury">Luxury</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Ethnic Wear Interest</label>
+                    <div className="flex items-center gap-3">
+                      <label className="inline-flex items-center gap-2">
+                        <input type="checkbox" checked={ethnicInterest} onChange={(e) => setEthnicInterest(e.target.checked)} />
+                        <span className="text-sm">Interested in ethnic wear</span>
+                      </label>
+                    </div>
+                    {ethnicInterest && (
+                      <input
+                        type="text"
+                        value={ethnicRegion}
+                        onChange={(e) => setEthnicRegion(e.target.value)}
+                        placeholder="e.g. India, Middle East, East Asia"
+                        className="mt-2 w-full px-4 py-2 border border-gray-300 rounded-lg"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Preferred Retailers</label>
+                    <div className="flex flex-wrap gap-2">
+                      {['Amazon','Etsy','Myntra','Local'].map(r => (
+                        <button
+                          key={r}
+                          onClick={() => toggleArrayValue(preferredRetailers, setPreferredRetailers, r)}
+                          className={`px-3 py-1 rounded-full border ${preferredRetailers.includes(r) ? 'bg-purple-600 text-white' : 'bg-white text-gray-700'}`}
+                        >{r}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Occasions</label>
+                    <div className="flex flex-wrap gap-2">
+                      {['Everyday','Work','Party','Wedding','Festival','Travel'].map(o => (
+                        <button
+                          key={o}
+                          onClick={() => toggleArrayValue(occasions, setOccasions, o)}
+                          className={`px-3 py-1 rounded-full border ${occasions.includes(o) ? 'bg-purple-600 text-white' : 'bg-white text-gray-700'}`}
+                        >{o}</button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             </Card>
@@ -537,13 +623,23 @@ export default function ProfilePage() {
               <h3 className="text-xl font-semibold text-gray-900 mb-6">Account</h3>
               
               <div className="space-y-4">
-                <Button 
-                  variant="secondary" 
-                  onClick={handleLogout}
-                  className="w-full justify-center"
-                >
-                  Log Out
-                </Button>
+                <div className="flex flex-col gap-3">
+                  <Button
+                    onClick={handleUpdateProfile}
+                    disabled={isSaving}
+                    className="w-full justify-center"
+                  >
+                    {isSaving ? 'Saving...' : 'Save Changes'}
+                  </Button>
+
+                  <Button 
+                    variant="secondary" 
+                    onClick={handleLogout}
+                    className="w-full justify-center"
+                  >
+                    Log Out
+                  </Button>
+                </div>
                 
                 <button
                   className="w-full py-2 text-red-600 hover:text-red-700 font-medium"

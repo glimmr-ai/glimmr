@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { getToken } from '@/lib/api';
 // Ensure the correct path to the Button component
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -11,7 +12,7 @@ export default function HomePage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getToken();
     setIsAuthenticated(!!token);
   }, []);
 

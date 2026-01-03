@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Card from '@/components/ui/Card';
+import { getToken, getAuthHeaders } from '@/lib/api';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import ProviderManagement from '@/components/admin/ProviderManagement';
 import UserManagement from '@/components/admin/UserManagement';
@@ -53,7 +54,7 @@ export default function AdminDashboard() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
+      const token = getToken();
       
       if (!token) {
         router.push('/login');
@@ -61,9 +62,7 @@ export default function AdminDashboard() {
       }
 
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/usage?period=${period}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers: getAuthHeaders()
       });
 
       if (response.status === 403) {

@@ -10,6 +10,15 @@ import { createClient } from 'redis';
 // Load environment variables FIRST
 dotenv.config();
 
+// Fail fast if required environment variables are missing
+const requiredEnv = ['JWT_SECRET', 'MONGODB_URI', 'REDIS_URL'];
+const missing = requiredEnv.filter((k) => !process.env[k]);
+if (missing.length) {
+  console.error('❌ Missing required environment variables:', missing.join(', '));
+  console.error('ℹ️  Copy backend/.env.example to backend/.env and set these values.');
+  process.exit(1);
+}
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 

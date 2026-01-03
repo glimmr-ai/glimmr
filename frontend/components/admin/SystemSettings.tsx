@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Card from '@/components/ui/Card';
+import { getAuthHeaders } from '@/lib/api';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -30,11 +31,10 @@ export default function SystemSettings() {
   const fetchSettings = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/admin/settings`,
         {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: getAuthHeaders()
         }
       );
 
@@ -58,7 +58,6 @@ export default function SystemSettings() {
     if (!editingSetting) return;
 
     try {
-      const token = localStorage.getItem('token');
       let parsedValue;
       
       try {
@@ -72,7 +71,7 @@ export default function SystemSettings() {
         {
           method: 'PUT',
           headers: {
-            'Authorization': `Bearer ${token}`,
+            ...getAuthHeaders(),
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ value: parsedValue })
