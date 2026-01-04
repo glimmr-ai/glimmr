@@ -258,6 +258,7 @@ router.get('/profile', authenticate, async (req, res) => {
           id: user._id,
           email: user.email,
           name: user.profile?.name,
+          role: user.role || 'user',
           preferences: user.profile?.preferences,
           stats: user.stats,
           createdAt: user.createdAt

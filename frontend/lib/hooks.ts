@@ -87,6 +87,11 @@ export function useProfile() {
     if (singleton.profile) {
       setProfile(singleton.profile);
       setLoading(false);
+
+      // If cached profile lacks role (old cache), refresh to hydrate admin flag
+      if (!singleton.profile.role) {
+        load();
+      }
       return;
     }
 
