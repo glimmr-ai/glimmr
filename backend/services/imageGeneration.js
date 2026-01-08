@@ -1,3 +1,4 @@
+//Nail art and henna
 import Replicate from 'replicate';
 import OpenAI from 'openai';
 import { getRedisClient } from '../config/redis.js';
