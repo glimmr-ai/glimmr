@@ -1,4 +1,4 @@
-//Nail art and henna, making progress
+//Nail art and henna, making progress, trying again
 import Replicate from 'replicate';
 import OpenAI from 'openai';
 import { getRedisClient } from '../config/redis.js';
