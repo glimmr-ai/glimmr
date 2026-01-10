@@ -1,5 +1,7 @@
 'use client';
 
+// This file was updated for the new neutral color scheme
+
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -60,7 +62,7 @@ export default function Header() {
           {/* Logo */}
           <Link href={isAuthenticated ? '/analyze' : '/'} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <span className="text-2xl">✨</span>
-            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+            <span className="text-xl font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
               Glimmr
             </span>
           </Link>
@@ -74,7 +76,7 @@ export default function Header() {
                   href={link.href}
                   className={`px-4 py-2 rounded-lg font-medium transition-all ${
                     isActive(link.href)
-                      ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                      ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                       : 'text-gray-600 hover:bg-gray-100'
                   }`}
                 >
@@ -93,7 +95,7 @@ export default function Header() {
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
                   className="flex items-center gap-2 p-1 rounded-lg hover:bg-gray-100 transition-colors"
                 >
-                  <div className="w-9 h-9 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                  <div className="w-9 h-9 bg-gradient-to-br from-primary-500 to-primary-400 rounded-full flex items-center justify-center text-white font-semibold text-sm">
                     {userName.charAt(0).toUpperCase()}
                   </div>
                 </button>
@@ -127,7 +129,7 @@ export default function Header() {
                           <div className="border-t border-gray-200 my-2" />
                           <Link
                             href="/admin"
-                            className="block px-4 py-2 text-purple-600 hover:bg-purple-50 transition-colors font-medium"
+                            className="block px-4 py-2 text-primary-600 hover:bg-primary-50 transition-colors font-medium"
                             onClick={() => setIsMenuOpen(false)}
                           >
                             <span className="mr-2">📊</span>
@@ -157,7 +159,7 @@ export default function Header() {
                 </Link>
                 <Link
                   href="/register"
-                  className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:from-purple-700 hover:to-pink-700 font-medium"
+                  className="px-4 py-2 bg-gradient-to-r from-primary-600 to-primary-500 text-white rounded-lg hover:from-primary-700 hover:to-primary-400 font-medium"
                 >
                   Sign Up
                 </Link>
@@ -206,7 +208,7 @@ export default function Header() {
                 href={link.href}
                 className={`block px-4 py-3 rounded-lg font-medium transition-all ${
                   isActive(link.href)
-                    ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                    ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
                 onClick={() => setIsMenuOpen(false)}

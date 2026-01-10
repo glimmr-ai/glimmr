@@ -3,6 +3,16 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  
+ /*  For new color scheme */
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-primary-400: #94a3b8;
+  --color-primary-500: #64748b;
+  --color-primary-600: #475569;
+  --color-accent: #0ea5a4;
+  --color-muted: #6b7280;
+  --color-border: #e6edf3;
 }
 
 @theme inline {

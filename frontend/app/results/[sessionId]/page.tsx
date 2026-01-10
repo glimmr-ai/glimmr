@@ -270,7 +270,7 @@ export default function ResultsPage() {
           onClose={() => setToast(null)}
         />
       )}
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="mb-8">
@@ -322,7 +322,7 @@ export default function ResultsPage() {
             onClick={() => setActiveTab('analysis')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
               activeTab === 'analysis'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
@@ -332,7 +332,7 @@ export default function ResultsPage() {
             onClick={() => setActiveTab('outfits')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
               activeTab === 'outfits'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
@@ -347,7 +347,7 @@ export default function ResultsPage() {
             onClick={() => setActiveTab('products')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
               activeTab === 'products'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
@@ -369,7 +369,7 @@ export default function ResultsPage() {
                 <h2 className="text-2xl font-semibold text-gray-900 mb-4">Your Photos</h2>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                   {sessionData.photos.map((photo, index) => (
-                    <div key={index} className="aspect-square rounded-lg overflow-hidden border-2 border-gray-200 hover:border-purple-400 transition-colors">
+                    <div key={index} className="aspect-square rounded-lg overflow-hidden border-2 border-gray-200 hover:border-primary-400 transition-colors">
                       <img
                         src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || 'http://localhost:5001'}${photo}`}
                         alt={`Analyzed photo ${index + 1}`}
@@ -478,7 +478,7 @@ export default function ResultsPage() {
                 <ul className="space-y-3">
                   {sessionData.analysis.recommendations.map((rec, idx) => (
                     <li key={idx} className="flex items-start gap-3">
-                      <span className="text-purple-600 mt-1">✓</span>
+                      <span className="text-primary-600 mt-1">✓</span>
                       <span className="text-gray-700">{rec}</span>
                     </li>
                   ))}
@@ -494,7 +494,7 @@ export default function ResultsPage() {
                     <h3 className="text-lg font-semibold text-gray-900">Analysis Confidence</h3>
                     <p className="text-sm text-gray-600">Based on photo quality and visibility</p>
                   </div>
-                  <div className="text-3xl font-bold text-purple-600">
+                  <div className="text-3xl font-bold text-primary-600">
                     {sessionData.analysis.confidence}%
                   </div>
                 </div>
@@ -532,7 +532,7 @@ export default function ResultsPage() {
                   <Card key={outfit.id} className="overflow-hidden">
                     {/* Outfit Image */}
                     {outfit.imageUrl && (
-                      <div className="aspect-video bg-gradient-to-br from-purple-100 to-pink-100 relative">
+                      <div className="aspect-video bg-gradient-to-br from-primary-100 to-primary-100 relative">
                         <img
                           src={outfit.imageUrl}
                           alt={outfit.name}
@@ -552,12 +552,12 @@ export default function ResultsPage() {
                           <ul className="space-y-2">
                             {outfit.items.map((item, idx) => (
                               <li key={idx} className="flex items-center gap-2">
-                                <span className="text-purple-500">•</span>
+                                <span className="text-primary-500">•</span>
                                 <a 
                                   href={getOutfitItemLink(item)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-gray-700 hover:text-purple-600 hover:underline transition-colors"
+                                  className="text-gray-700 hover:text-primary-600 hover:underline transition-colors"
                                 >
                                   {item}
                                 </a>
@@ -577,7 +577,7 @@ export default function ResultsPage() {
                         
                         {/* Style Notes */}
                         {outfit.styleNotes && (
-                          <p className="text-sm text-purple-600 italic">{outfit.styleNotes}</p>
+                          <p className="text-sm text-primary-600 italic">{outfit.styleNotes}</p>
                         )}
                         
                         {/* Shop All Button */}
@@ -586,7 +586,7 @@ export default function ResultsPage() {
                             href={outfit.shopAllUrl || createAmazonSearchUrl(outfit.items.join(' '))}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white px-4 py-2 rounded-lg hover:from-purple-700 hover:to-pink-700 transition-all text-sm font-medium"
+                            className="inline-flex items-center gap-2 bg-gradient-to-r from-primary-600 to-primary-500 text-white px-4 py-2 rounded-lg hover:from-primary-700 hover:to-primary-400 transition-all text-sm font-medium"
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -609,12 +609,12 @@ export default function ResultsPage() {
                   Generate personalized outfit recommendations based on your style analysis
                 </p>
                 {isGeneratingRecommendations && (
-                  <div className="mb-6 bg-purple-50 border border-purple-200 rounded-lg p-4 max-w-md mx-auto">
+                  <div className="mb-6 bg-primary-50 border border-primary-200 rounded-lg p-4 max-w-md mx-auto">
                     <div className="flex items-center justify-center gap-2 mb-2">
                       <LoadingSpinner size="sm" />
-                      <span className="text-purple-900 font-medium">Creating your recommendations...</span>
+                      <span className="text-primary-900 font-medium">Creating your recommendations...</span>
                     </div>
-                    <p className="text-sm text-purple-700">
+                    <p className="text-sm text-primary-700">
                       Our AI is curating outfits and products just for you. This may take 30-45 seconds.
                     </p>
                   </div>
@@ -655,7 +655,7 @@ export default function ResultsPage() {
                           />
                         </div>
                       ) : (
-                        <div className="aspect-square bg-gradient-to-br from-purple-100 to-pink-100 flex items-center justify-center">
+                        <div className="aspect-square bg-gradient-to-br from-primary-100 to-primary-100 flex items-center justify-center">
                           <span className="text-6xl">🛍️</span>
                         </div>
                       )}
@@ -667,7 +667,7 @@ export default function ResultsPage() {
                         )}
                         
                         {/* Name */}
-                        <h3 className="font-semibold text-gray-900 group-hover:text-purple-600 transition-colors">
+                        <h3 className="font-semibold text-gray-900 group-hover:text-primary-600 transition-colors">
                           {product.name}
                         </h3>
                         
@@ -678,11 +678,11 @@ export default function ResultsPage() {
                         
                         {/* Price */}
                         {product.price ? (
-                          <p className="text-lg font-bold text-purple-600 mt-2">
+                          <p className="text-lg font-bold text-primary-600 mt-2">
                             ${product.price.toFixed(2)}
                           </p>
                         ) : product.priceRange && (
-                          <p className="text-lg font-bold text-purple-600 mt-2">
+                          <p className="text-lg font-bold text-primary-600 mt-2">
                             {product.priceRange}
                           </p>
                         )}
@@ -710,7 +710,7 @@ export default function ResultsPage() {
                           <Badge variant="secondary" className="text-xs">
                             {product.category}
                           </Badge>
-                          <span className="text-purple-600 text-sm font-medium group-hover:underline">
+                          <span className="text-primary-600 text-sm font-medium group-hover:underline">
                             Shop Now
                           </span>
                         </div>

@@ -118,7 +118,7 @@ export default function AnalyzePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         <div className="text-center mb-12">
           <h1 className="text-4xl font-bold text-gray-900 mb-4">
@@ -172,21 +172,21 @@ export default function AnalyzePage() {
           )}
 
           {isAnalyzing && (
-            <div className="mt-6 bg-purple-50 border border-purple-200 rounded-lg p-6">
+            <div className="mt-6 bg-primary-50 border border-primary-200 rounded-lg p-6">
               <div className="flex items-center gap-3 mb-3">
                 <LoadingSpinner size="sm" />
-                <span className="font-medium text-purple-900">{analysisStage}</span>
+                <span className="font-medium text-primary-700">{analysisStage}</span>
               </div>
               {uploadProgress > 0 && uploadProgress < 100 && (
-                <div className="w-full bg-purple-200 rounded-full h-2">
+                <div className="w-full bg-primary-200 rounded-full h-2">
                   <div 
-                    className="bg-gradient-to-r from-purple-600 to-pink-600 h-2 rounded-full transition-all duration-300"
+                    className="bg-gradient-to-r from-primary-600 to-primary-500 h-2 rounded-full transition-all duration-300"
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
               )}
               {uploadProgress === 100 && (
-                <div className="flex items-center gap-2 text-sm text-purple-700">
+                <div className="flex items-center gap-2 text-sm text-primary-700">
                   <span className="animate-pulse">⏳</span>
                   <span>This may take 30-60 seconds...</span>
                 </div>
@@ -198,7 +198,7 @@ export default function AnalyzePage() {
             <button
               onClick={handleAnalyze}
               disabled={isAnalyzing || uploadedPhotos.length === 0}
-              className="px-8 py-4 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold rounded-xl hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-105 flex items-center gap-2"
+              className="px-8 py-4 bg-gradient-to-r from-primary-600 to-primary-500 text-white font-semibold rounded-xl hover:from-primary-700 hover:to-primary-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-105 flex items-center gap-2"
             >
               {isAnalyzing ? (
                 <>

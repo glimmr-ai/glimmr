@@ -1,4 +1,6 @@
-'use client';
+"use client";
+
+// This file was updated for the new neutral color scheme
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -78,7 +80,7 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-6xl mx-auto">
         <div className="mb-8">
           <h1 className="text-4xl font-bold text-gray-900 mb-2">
@@ -118,7 +120,7 @@ export default function HistoryPage() {
                 onClick={() => handleSessionClick(session._id)}
                 className="cursor-pointer hover:shadow-xl transition-all duration-200 transform hover:scale-105 overflow-hidden"
               >
-                <div className="aspect-video bg-gradient-to-br from-purple-100 to-pink-100 relative">
+                <div className="aspect-video bg-gradient-to-br from-primary-100 to-primary-100 relative">
                   {session.photos && session.photos.length > 0 ? (
                     <img
                       src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || ''}${session.photos[0]}`}
@@ -135,7 +137,7 @@ export default function HistoryPage() {
                     </div>
                   )}
                   {session.analysis?.confidence && (
-                    <div className="absolute top-2 right-2 bg-white/90 px-2 py-1 rounded-full text-xs font-medium text-purple-600">
+                    <div className="absolute top-2 right-2 bg-white/90 px-2 py-1 rounded-full text-xs font-medium text-primary-600">
                       {session.analysis.confidence}% match
                     </div>
                   )}

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+// This file was updated for the new neutral color scheme
+
 export default function Footer() {
   const currentYear = new Date().getFullYear();
 
@@ -11,7 +13,7 @@ export default function Footer() {
           <div className="col-span-1">
             <div className="flex items-center gap-2 mb-4">
               <span className="text-2xl">✨</span>
-              <span className="text-xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
+              <span className="text-xl font-bold bg-gradient-to-r from-primary-400 to-primary-300 bg-clip-text text-transparent">
                 Glimmr
               </span>
             </div>
