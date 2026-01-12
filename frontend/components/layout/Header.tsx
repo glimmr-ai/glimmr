@@ -54,31 +54,30 @@ export default function Header() {
   };
 
   return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-50 bg-white/60 backdrop-blur-md border-b border-neutral-200/50">
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
-          <Link href={isAuthenticated ? '/analyze' : '/'} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+          <Link href={isAuthenticated ? '/analyze' : '/'} className="flex items-center gap-2 hover:opacity-70 transition-opacity">
             <span className="text-2xl">✨</span>
-            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+            <span className="text-xl font-bold bg-gradient-to-r from-pink-600 to-pink-500 bg-clip-text text-transparent tracking-tight">
               Glimmr
             </span>
           </Link>
 
           {/* Desktop Navigation */}
           {isAuthenticated && (
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-center gap-8">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`px-4 py-2 rounded-lg font-medium transition-all ${
+                  className={`text-sm font-semibold tracking-wider uppercase transition-colors ${
                     isActive(link.href)
-                      ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
-                      : 'text-gray-600 hover:bg-gray-100'
+                      ? 'text-neutral-900'
+                      : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
-                  <span className="mr-2">{link.icon}</span>
                   {link.label}
                 </Link>
               ))}
@@ -91,11 +90,12 @@ export default function Header() {
               <div className="relative">
                 <button
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="flex items-center gap-2 p-1 rounded-lg hover:bg-gray-100 transition-colors"
+                  className="flex items-center gap-3 px-3 py-2 hover:bg-neutral-50 transition-colors"
                 >
-                  <div className="w-9 h-9 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                  <div className="w-8 h-8 bg-primary-100 border border-primary-200 flex items-center justify-center text-primary-700 font-bold text-sm">
                     {userName.charAt(0).toUpperCase()}
                   </div>
+                  <span className="text-sm font-semibold text-neutral-800">{userName}</span>
                 </button>
 
                 {/* Dropdown Menu */}
@@ -105,42 +105,38 @@ export default function Header() {
                       className="fixed inset-0 z-10"
                       onClick={() => setIsMenuOpen(false)}
                     />
-                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-20">
+                    <div className="absolute right-0 mt-2 w-56 bg-white border border-neutral-200 py-2 z-20">
                       <Link
                         href="/profile"
-                        className="block px-4 py-2 text-gray-700 hover:bg-gray-100 transition-colors"
+                        className="block px-5 py-3 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
                         onClick={() => setIsMenuOpen(false)}
                       >
-                        <span className="mr-2">👤</span>
                         My Profile
                       </Link>
                       <Link
                         href="/history"
-                        className="block px-4 py-2 text-gray-700 hover:bg-gray-100 transition-colors"
+                        className="block px-5 py-3 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
                         onClick={() => setIsMenuOpen(false)}
                       >
-                        <span className="mr-2">📚</span>
                         Style History
                       </Link>
                       {isAdmin && (
                         <>
-                          <div className="border-t border-gray-200 my-2" />
+                          <div className="border-t border-neutral-200 my-2" />
                           <Link
                             href="/admin"
-                            className="block px-4 py-2 text-purple-600 hover:bg-purple-50 transition-colors font-medium"
+                            className="block px-5 py-3 text-sm text-primary-600 hover:bg-primary-50 transition-colors font-medium"
                             onClick={() => setIsMenuOpen(false)}
                           >
-                            <span className="mr-2">📊</span>
                             Admin Dashboard
                           </Link>
                         </>
                       )}
-                      <div className="border-t border-gray-200 my-2" />
+                      <div className="border-t border-neutral-200 my-2" />
                       <button
                         onClick={handleLogout}
-                        className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 transition-colors"
+                        className="w-full text-left px-5 py-3 text-sm text-red-700 hover:bg-red-50 transition-colors"
                       >
-                        <span className="mr-2">🚪</span>
                         Log Out
                       </button>
                     </div>
@@ -148,16 +144,16 @@ export default function Header() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-8">
                 <Link
                   href="/login"
-                  className="px-4 py-2 text-gray-600 hover:text-gray-900 font-medium"
+                  className="text-sm font-semibold text-neutral-700 hover:text-neutral-900 tracking-wider uppercase transition-colors"
                 >
                   Log In
                 </Link>
                 <Link
                   href="/register"
-                  className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:from-purple-700 hover:to-pink-700 font-medium"
+                  className="text-sm font-bold text-neutral-900 hover:text-primary-600 tracking-wider uppercase transition-colors underline underline-offset-4 decoration-2"
                 >
                   Sign Up
                 </Link>
@@ -168,26 +164,25 @@ export default function Header() {
             {isAuthenticated && (
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
-                className="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+                className="md:hidden p-2 text-neutral-600 hover:bg-neutral-50"
               >
                 <svg
-                  className="w-6 h-6"
+                  className="w-5 h-5"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
+                  strokeWidth={1.5}
                 >
                   {isMenuOpen ? (
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeWidth={2}
                       d="M6 18L18 6M6 6l12 12"
                     />
                   ) : (
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeWidth={2}
                       d="M4 6h16M4 12h16M4 18h16"
                     />
                   )}
@@ -199,27 +194,25 @@ export default function Header() {
 
         {/* Mobile Navigation */}
         {isAuthenticated && isMenuOpen && (
-          <nav className="md:hidden py-4 border-t border-gray-200">
+          <nav className="md:hidden py-4 border-t border-neutral-200">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`block px-4 py-3 rounded-lg font-medium transition-all ${
+                className={`block px-5 py-3 text-sm font-medium transition-colors ${
                   isActive(link.href)
-                    ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
-                    : 'text-gray-600 hover:bg-gray-100'
+                    ? 'text-primary-600 bg-primary-50'
+                    : 'text-neutral-600 hover:bg-neutral-50'
                 }`}
                 onClick={() => setIsMenuOpen(false)}
               >
-                <span className="mr-2">{link.icon}</span>
                 {link.label}
               </Link>
             ))}
             <button
               onClick={handleLogout}
-              className="w-full text-left px-4 py-3 text-red-600 hover:bg-red-50 rounded-lg font-medium mt-2"
+              className="w-full text-left px-5 py-3 text-sm text-red-700 hover:bg-red-50 font-medium mt-2"
             >
-              <span className="mr-2">🚪</span>
               Log Out
             </button>
           </nav>

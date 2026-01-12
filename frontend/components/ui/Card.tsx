@@ -17,22 +17,22 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(
     hover = false,
     ...props 
   }, ref) => {
-    const baseStyles = 'bg-white rounded-xl transition-all duration-200';
-    
+    const baseStyles = 'bg-white transition-all duration-200';
+
     const variants = {
-      default: 'shadow-md',
-      bordered: 'border-2 border-gray-200',
-      elevated: 'shadow-xl',
+      default: 'border border-neutral-200',
+      bordered: 'border border-neutral-300',
+      elevated: 'border border-neutral-200 shadow-sm',
     };
-    
+
     const paddings = {
       none: '',
-      sm: 'p-4',
-      md: 'p-6',
-      lg: 'p-8',
+      sm: 'p-6',
+      md: 'p-8',
+      lg: 'p-12',
     };
-    
-    const hoverStyles = hover ? 'hover:shadow-xl hover:-translate-y-1 cursor-pointer' : '';
+
+    const hoverStyles = hover ? 'hover:border-neutral-400 cursor-pointer' : '';
     
     return (
       <div
@@ -87,7 +87,7 @@ export const CardTitle = React.forwardRef<HTMLHeadingElement, CardTitleProps>(
     return (
       <h3
         ref={ref}
-        className={cn('text-xl font-semibold text-gray-900', className)}
+        className={cn('text-2xl font-serif font-semibold text-neutral-900 tracking-tight', className)}
         {...props}
       >
         {children}
@@ -108,7 +108,7 @@ export const CardDescription = React.forwardRef<HTMLParagraphElement, CardDescri
     return (
       <p
         ref={ref}
-        className={cn('text-sm text-gray-600', className)}
+        className={cn('text-sm text-neutral-600 leading-relaxed', className)}
         {...props}
       >
         {children}
@@ -150,7 +150,7 @@ export const CardFooter = React.forwardRef<HTMLDivElement, CardFooterProps>(
     return (
       <div
         ref={ref}
-        className={cn('mt-4 pt-4 border-t border-gray-200', className)}
+        className={cn('mt-6 pt-6 border-t border-neutral-200', className)}
         {...props}
       >
         {children}
