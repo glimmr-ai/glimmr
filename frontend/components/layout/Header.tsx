@@ -44,6 +44,7 @@ export default function Header() {
 
   const navLinks = [
     { href: '/analyze', label: 'Analyze', icon: '✨' },
+    { href: '/nails', label: 'Nails', icon: '💅' },
     { href: '/history', label: 'History', icon: '📚' },
     ...(isAdmin ? [{ href: '/admin', label: 'Admin', icon: '📊' }] : []),
   ];

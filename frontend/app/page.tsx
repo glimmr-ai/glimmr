@@ -106,6 +106,43 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Nail Inspirations CTA Section */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-r from-pink-100 to-purple-100">
+        <div className="max-w-7xl mx-auto">
+          <div className="bg-white/80 rounded-3xl p-12 border border-pink-200 text-center">
+            <div className="text-8xl mb-6">💅</div>
+            <h2 className="text-4xl font-bold text-gray-900 mb-4">
+              Discover Your Perfect Nail Design
+            </h2>
+            <p className="text-xl text-gray-800 mb-8 max-w-2xl mx-auto">
+              Tell us about your outfit, event, or vibe - we'll design stunning nails just for you.
+              Get personalized designs, product recommendations, and find nail salons nearby.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Button
+                onClick={() => {
+                  if (isAuthenticated) {
+                    router.push('/nails');
+                  } else {
+                    router.push('/register');
+                  }
+                }}
+                className="bg-gradient-to-r from-pink-500 to-purple-500 text-white px-8 py-4 text-lg font-semibold rounded-lg hover:from-pink-600 hover:to-purple-600 transform hover:scale-105 transition-all shadow-lg"
+              >
+                Design My Nails
+              </Button>
+              <Button
+                onClick={() => router.push('/nails')}
+                variant="secondary"
+                className="bg-transparent border-2 border-pink-500 text-pink-600 px-8 py-4 text-lg font-semibold rounded-lg hover:bg-pink-50 transition-all"
+              >
+                Learn More
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Features Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
