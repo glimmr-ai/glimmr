@@ -94,13 +94,52 @@ export const recommendationsApi = {
 
 export const userApi = {
   getProfile: () => api.get('/user/profile'),
-  
+
   updateProfile: (data: { name?: string; currentPassword?: string; newPassword?: string }) =>
     api.put('/user/profile', data),
-  
+
   getSessions: () => api.get('/user/sessions'),
-  
+
   getStats: () => api.get('/user/stats'),
+};
+
+export const nailsApi = {
+  analyze: (formData: FormData) =>
+    api.post('/nails/analyze', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    }),
+
+  getDesign: (designId: string) =>
+    api.get(`/nails/design/${designId}`),
+
+  regenerateDesign: (designId: string, designIndex: number) =>
+    api.post(`/nails/design/${designId}/regenerate`, { designIndex }),
+
+  getProducts: (designId: string) =>
+    api.get(`/nails/products/${designId}`),
+
+  searchSalons: (location: { lat: number; lng: number; radius?: number }) =>
+    api.post('/nails/salons/search', { location }),
+
+  submitSalon: (data: {
+    name: string;
+    address: string;
+    phone?: string;
+    websiteUrl?: string;
+    lat: number;
+    lng: number;
+    servicesOffered?: string[];
+    instagramHandle?: string;
+  }) =>
+    api.post('/nails/salons/submit', data),
+
+  shareDesign: (designId: string) =>
+    api.post(`/nails/design/${designId}/share`),
+
+  getSharedDesign: (sessionId: string) =>
+    api.get(`/nails/share/${sessionId}`),
 };
 
 export default api;
