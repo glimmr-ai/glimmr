@@ -12,6 +12,7 @@ import Card from '../components/ui/Card';
 export default function HomePage() {
   const router = useRouter();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
 
   useEffect(() => {
     const token = getToken();
@@ -64,7 +65,7 @@ export default function HomePage() {
         <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-white to-transparent"></div>
       </section>
 
-      {/* Features Section */}
+      {/* Features Section with Video */}
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white">
         <div className="max-w-7xl mx-auto">
           <h2 className="text-4xl font-bold text-center text-gray-900 mb-4">
@@ -74,6 +75,81 @@ export default function HomePage() {
             Three simple steps to unlock your perfect style
           </p>
 
+          {/* Video Section */}
+          <div className="mb-20">
+            <div className="relative w-full max-w-4xl mx-auto rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br from-primary-100 to-primary-200">
+              {/* Video Container */}
+              <div className="relative aspect-video">
+                <video
+                  autoPlay
+                  loop
+                  muted={isMuted}
+                  playsInline
+                  className="w-full h-full object-cover"
+                >
+                  <source src="/videos/how-it-works.mp4" type="video/mp4" />
+                  <source src="/videos/how-it-works.webm" type="video/webm" />
+                  {/* Fallback content if video doesn't load */}
+                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-primary-100 to-primary-200">
+                    <div className="text-center p-8">
+                      <div className="text-6xl mb-4">🎬</div>
+                      <p className="text-gray-700 font-medium text-lg">Video demo coming soon!</p>
+                      <p className="text-sm text-gray-600 mt-2">See how Glimmr transforms your style in seconds</p>
+                    </div>
+                  </div>
+                </video>
+
+                {/* Volume Toggle Button */}
+                <button
+                  onClick={() => setIsMuted(!isMuted)}
+                  className="absolute bottom-4 left-4 bg-black/50 hover:bg-black/70 text-white p-3 rounded-full backdrop-blur-sm transition-all"
+                  aria-label={isMuted ? "Unmute video" : "Mute video"}
+                >
+                  {isMuted ? (
+                    // Muted Icon
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                    </svg>
+                  ) : (
+                    // Unmuted Icon
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                  )}
+                </button>
+
+                {/* Play/Pause Button */}
+                <button
+                  onClick={(e) => {
+                    const video = e.currentTarget.parentElement?.querySelector('video');
+                    if (video) {
+                      if (video.paused) {
+                        video.play();
+                      } else {
+                        video.pause();
+                      }
+                    }
+                  }}
+                  className="absolute bottom-4 right-4 bg-black/50 hover:bg-black/70 text-white p-3 rounded-full backdrop-blur-sm transition-all"
+                  aria-label="Play/Pause video"
+                >
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Video Caption */}
+              <div className="bg-gradient-to-r from-primary-600 to-primary-500 text-white p-4 text-center">
+                <p className="text-sm font-medium">
+                  ⚡ Watch how Glimmr analyzes your style in just a few clicks!
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Three Steps Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <Card className="text-center p-8 hover:shadow-xl transition-shadow">
               <div className="text-6xl mb-4">📸</div>

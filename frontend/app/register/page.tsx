@@ -129,7 +129,7 @@ export default function RegisterPage() {
       <Card className="max-w-md w-full p-8">
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
             Create Account
           </h1>
           <p className="text-gray-600 mt-2">Start your personalized style journey</p>
@@ -223,11 +223,11 @@ export default function RegisterPage() {
             />
             <label htmlFor="terms" className="ml-2 block text-sm text-gray-700">
               I agree to the{' '}
-              <Link href="/terms" className="text-purple-600 hover:text-purple-700">
+              <Link href="/terms" className="text-primary-700 hover:text-primary-900">
                 Terms of Service
               </Link>{' '}
               and{' '}
-              <Link href="/privacy" className="text-purple-600 hover:text-purple-700">
+              <Link href="/privacy" className="text-primary-700 hover:text-primary-900">
                 Privacy Policy
               </Link>
             </label>
@@ -247,7 +247,7 @@ export default function RegisterPage() {
         <div className="mt-6 text-center">
           <p className="text-gray-600">
             Already have an account?{' '}
-            <Link href="/login" className="text-purple-600 hover:text-purple-700 font-medium">
+            <Link href="/login" className="text-primary-700 hover:text-primary-900 font-medium">
               Sign in
             </Link>
           </p>
