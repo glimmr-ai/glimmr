@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const nailDesignSchema = new mongoose.Schema({
   userId: {
@@ -21,6 +21,11 @@ const nailDesignSchema = new mongoose.Schema({
       filename: String,
       uploadedAt: Date
     }],
+    handPhoto: {
+      url: String,
+      filename: String,
+      uploadedAt: Date
+    },
     predefinedOptions: {
       colors: [String],
       themes: [String],
@@ -68,7 +73,27 @@ const nailDesignSchema = new mongoose.Schema({
       type: Boolean,
       default: true
     },
-    moderationFlags: [String]
+    moderationFlags: [String],
+
+    // Skin analysis from hand photo (optional)
+    skinAnalysis: {
+      skinTone: String,
+      undertones: String,
+      skinCondition: {
+        dryness: String,
+        textureIssues: String,
+        cuticleHealth: String,
+        overallHealth: String
+      },
+      handShape: {
+        fingerLength: String,
+        nailBedSize: String,
+        proportions: String
+      },
+      recommendedColors: [String],
+      colorsToAvoid: [String],
+      skinCareTips: [String]
+    }
   },
 
   // Generated Design(s)
@@ -228,4 +253,4 @@ nailDesignSchema.statics.findUserRecent = function(userId, limit = 10) {
     .limit(limit);
 };
 
-module.exports = mongoose.model('NailDesign', nailDesignSchema);
+export default mongoose.model('NailDesign', nailDesignSchema);

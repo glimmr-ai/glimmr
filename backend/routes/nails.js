@@ -14,6 +14,26 @@ import { compressUploadedImages } from '../utils/imageProcessor.js';
 
 const router = express.Router();
 
+// Helper function to normalize complexity values from AI
+function normalizeComplexity(value) {
+  if (!value) return 'intermediate';
+
+  const normalized = value.toLowerCase().trim();
+
+  // Handle compound values
+  if (normalized.includes('beginner')) return 'beginner';
+  if (normalized.includes('advanced')) return 'advanced';
+  if (normalized.includes('intermediate')) return 'intermediate';
+
+  // Valid single values
+  if (['beginner', 'intermediate', 'advanced'].includes(normalized)) {
+    return normalized;
+  }
+
+  // Default fallback
+  return 'intermediate';
+}
+
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -99,7 +119,11 @@ const authenticate = async (req, res, next) => {
 };
 
 // POST /api/nails/analyze - Upload photos + options + text, return analysis & generated design
-router.post('/analyze', authenticate, upload.array('photos', 5), compressUploadedImages(1024, 85), async (req, res) => {
+router.post('/analyze', authenticate, upload.fields([
+  { name: 'photos', maxCount: 5 },
+  { name: 'handPhoto', maxCount: 1 },
+  { name: 'outfitPhoto', maxCount: 1 }
+]), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('\n💅 === NAIL DESIGN ANALYSIS REQUEST ===');
     console.log(`[User: ${req.userId}]`);
@@ -125,9 +149,13 @@ router.post('/analyze', authenticate, upload.array('photos', 5), compressUploade
     const location = userLocation ? JSON.parse(userLocation) : null;
 
     // Get photo paths
-    const photoPaths = req.files ? req.files.map(file => file.path) : [];
+    const photoPaths = req.files?.photos ? req.files.photos.map(file => file.path) : [];
+    const handPhotoPath = req.files?.handPhoto ? req.files.handPhoto[0].path : null;
+    const outfitPhotoPath = req.files?.outfitPhoto ? req.files.outfitPhoto[0].path : null;
 
     console.log(`   Photos: ${photoPaths.length}`);
+    console.log(`   Hand Photo: ${handPhotoPath ? 'Yes' : 'No'}`);
+    console.log(`   Outfit Photo: ${outfitPhotoPath ? 'Yes' : 'No'}`);
     console.log(`   Text: "${textDescription.substring(0, 50)}..."`);
     console.log(`   Options: ${options ? JSON.stringify(options) : 'none'}`);
     console.log(`   Location: ${location ? `${location.lat}, ${location.lng}` : 'none'}`);
@@ -138,6 +166,8 @@ router.post('/analyze', authenticate, upload.array('photos', 5), compressUploade
     // Step 1: Analyze nail design with AI
     const analysis = await analyzeNailDesign({
       photoPaths,
+      handPhotoPath,
+      outfitPhotoPath,
       textDescription,
       predefinedOptions: options,
       userId: req.userId,
@@ -154,14 +184,16 @@ router.post('/analyze', authenticate, upload.array('photos', 5), compressUploade
       });
     }
 
-    // Step 2: Generate nail design images
+    // Step 2: Generate nail design images (only 2 initially for speed)
+    // Users can regenerate individual designs if they want more
     const generationResults = await generateNailDesigns(
       analysis.suggestedDesigns,
       {
         generateAll: generateAllDesigns === 'true',
-        maxDesigns: 4,
+        maxDesigns: 2, // Generate only 2 designs initially (faster UX)
         userId: req.userId,
-        sessionId
+        sessionId,
+        skinAnalysis: analysis.skinAnalysis || null // Pass skin tone info for matching
       }
     );
 
@@ -202,6 +234,16 @@ router.post('/analyze', authenticate, upload.array('photos', 5), compressUploade
           filename: path.basename(p),
           uploadedAt: new Date()
         })),
+        handPhoto: handPhotoPath ? {
+          url: handPhotoPath,
+          filename: path.basename(handPhotoPath),
+          uploadedAt: new Date()
+        } : undefined,
+        outfitPhoto: outfitPhotoPath ? {
+          url: outfitPhotoPath,
+          filename: path.basename(outfitPhotoPath),
+          uploadedAt: new Date()
+        } : undefined,
         predefinedOptions: options,
         textDescription,
         inspirationLinks: []
@@ -209,24 +251,25 @@ router.post('/analyze', authenticate, upload.array('photos', 5), compressUploade
       analysis: {
         dominantColors: analysis.dominantColors,
         designStyle: primaryDesign.title,
-        complexity: primaryDesign.difficultyLevel,
+        complexity: normalizeComplexity(primaryDesign.difficultyLevel),
         nailShape: analysis.recommendedNailShape,
         recommendedLength: analysis.recommendedLength,
         techniques: primaryDesign.techniques,
-        confidence: analysis.confidence,
+        confidence: analysis.confidence > 1 ? analysis.confidence / 100 : analysis.confidence,
         wearability: primaryDesign.wearability,
         maintenanceLevel: primaryDesign.maintenanceLevel,
         estimatedDuration: primaryDesign.estimatedDuration,
         extractedContext: analysis.extractedContext,
         contentSafe: true,
-        moderationFlags: []
+        moderationFlags: [],
+        skinAnalysis: analysis.skinAnalysis || undefined
       },
       generatedDesign: {
         primaryImageUrl: generationResults.primaryDesign?.imageUrl || null,
         alternativeImages: generationResults.alternativeDesigns.map(d => d.imageUrl),
         description: primaryDesign.description,
         styleNotes: [primaryDesign.reasoning],
-        difficultyLevel: primaryDesign.difficultyLevel
+        difficultyLevel: normalizeComplexity(primaryDesign.difficultyLevel)
       },
       suggestedDesigns: analysis.suggestedDesigns.map((design, index) => ({
         imageUrl: index === 0 ?
@@ -237,7 +280,7 @@ router.post('/analyze', authenticate, upload.array('photos', 5), compressUploade
         reasoning: design.reasoning,
         colorPalette: design.colorPalette,
         techniques: design.techniques,
-        difficultyLevel: design.difficultyLevel,
+        difficultyLevel: normalizeComplexity(design.difficultyLevel),
         bestFor: design.bestFor
       })),
       productRecommendations: products,
@@ -378,7 +421,8 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
     // Regenerate the design
     const result = await regenerateNailDesign(designOption, {
       userId: req.userId,
-      sessionId: nailDesign.sessionId
+      sessionId: nailDesign.sessionId,
+      skinAnalysis: nailDesign.analysis?.skinAnalysis || null
     });
 
     // Update the design

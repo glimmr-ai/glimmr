@@ -15,6 +15,8 @@ export default function NailsPage() {
   const [analysisStage, setAnalysisStage] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [uploadedPhotos, setUploadedPhotos] = useState<File[]>([]);
+  const [handPhoto, setHandPhoto] = useState<File | null>(null);
+  const [outfitPhoto, setOutfitPhoto] = useState<File | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   // User inputs
@@ -38,6 +40,20 @@ export default function NailsPage() {
   const handlePhotosSelected = (photos: File[]) => {
     setUploadedPhotos(photos);
     setError(null);
+  };
+
+  const handleHandPhotoSelected = (photos: File[]) => {
+    if (photos.length > 0) {
+      setHandPhoto(photos[0]); // Only take the first photo
+      setError(null);
+    }
+  };
+
+  const handleOutfitPhotoSelected = (photos: File[]) => {
+    if (photos.length > 0) {
+      setOutfitPhoto(photos[0]); // Only take the first photo
+      setError(null);
+    }
   };
 
   const handleGetLocation = () => {
@@ -140,6 +156,16 @@ export default function NailsPage() {
         formData.append('photos', photo);
       });
 
+      // Add hand photo (optional)
+      if (handPhoto) {
+        formData.append('handPhoto', handPhoto);
+      }
+
+      // Add outfit photo (optional)
+      if (outfitPhoto) {
+        formData.append('outfitPhoto', outfitPhoto);
+      }
+
       // Add text description (required)
       formData.append('textDescription', textDescription);
 
@@ -222,22 +248,31 @@ export default function NailsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto">
-        <div className="text-center mb-12">
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <span className="text-4xl">💅</span>
-            <h1 className="text-4xl font-bold text-gray-900">
-              Nail Inspirations
-            </h1>
+    <div className="min-h-screen bg-cover bg-center bg-fixed relative" style={{
+      backgroundImage: 'url(/vanity-bg.png)',
+      imageRendering: 'crisp-edges',
+      background: 'url(/vanity-bg.png) center center / cover fixed'
+    }}>
+      <div className="min-h-screen pt-28 pb-12 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-12">
+            <div className="flex items-center justify-center gap-2 mb-4">
+              <span className="text-4xl">💅</span>
+              <h1 className="text-4xl font-bold text-black" style={{
+                textShadow: '0 2px 6px rgba(0,0,0,0.15)'
+              }}>
+                Nail Inspirations
+              </h1>
+            </div>
+            <p className="text-lg font-semibold text-black max-w-2xl mx-auto" style={{
+              textShadow: '0 1px 3px rgba(0,0,0,0.1)'
+            }}>
+              Tell us what you want - upload inspiration photos, describe your vibe, or just tell us about your outfit and event.
+              We'll design the perfect nails for you!
+            </p>
           </div>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-            Tell us what you want - upload inspiration photos, describe your vibe, or just tell us about your outfit and event.
-            We'll design the perfect nails for you!
-          </p>
-        </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8 mb-8">
+          <div className="bg-transparent border-3 border-black/20 shadow-xl rounded-2xl p-8 mb-8">
           {/* Text Description - REQUIRED */}
           <div className="mb-8">
             <h2 className="text-2xl font-semibold text-gray-900 mb-2">
@@ -269,6 +304,47 @@ export default function NailsPage() {
               maxPhotos={5}
               disabled={isAnalyzing}
             />
+          </div>
+
+          {/* Hand Photo Upload - OPTIONAL */}
+          <div className="mb-8">
+            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+              Upload a Photo of Your Hand <span className="text-gray-400">(Optional)</span>
+            </h2>
+            <p className="text-gray-600 mb-4">
+              Upload a photo of your hand so our AI can analyze your skin tone, undertones, and recommend colors that complement you perfectly.
+              We can also detect skin conditions like dryness and provide helpful tips!
+            </p>
+            <PhotoUpload
+              onPhotosSelected={handleHandPhotoSelected}
+              maxPhotos={1}
+              disabled={isAnalyzing}
+            />
+            {handPhoto && (
+              <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+                <p className="text-green-800 text-sm">✅ Hand photo uploaded - we'll analyze your skin tone and provide personalized recommendations!</p>
+              </div>
+            )}
+          </div>
+
+          {/* Outfit Photo Upload - OPTIONAL */}
+          <div className="mb-8">
+            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+              Upload Your Outfit Photo <span className="text-gray-400">(Optional)</span>
+            </h2>
+            <p className="text-gray-600 mb-4">
+              Planning nails for a specific outfit? Upload a photo of what you'll be wearing! Our AI will analyze the colors, style, and vibe to create perfectly matching nail designs.
+            </p>
+            <PhotoUpload
+              onPhotosSelected={handleOutfitPhotoSelected}
+              maxPhotos={1}
+              disabled={isAnalyzing}
+            />
+            {outfitPhoto && (
+              <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+                <p className="text-green-800 text-sm">✅ Outfit photo uploaded - we'll match your nail design to your outfit's colors and style!</p>
+              </div>
+            )}
           </div>
 
           {/* Color Selection - OPTIONAL */}
@@ -431,6 +507,7 @@ export default function NailsPage() {
             </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

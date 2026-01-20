@@ -45,6 +45,7 @@ export default function Header() {
   const navLinks = [
     { href: '/analyze', label: 'Analyze', icon: '✨' },
     { href: '/nails', label: 'Nails', icon: '💅' },
+    { href: '/henna', label: 'Henna', icon: '🎨' },
     { href: '/history', label: 'History', icon: '📚' },
     ...(isAdmin ? [{ href: '/admin', label: 'Admin', icon: '📊' }] : []),
   ];
@@ -55,13 +56,13 @@ export default function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white/60 backdrop-blur-md border-b border-neutral-200/50">
+    <header className="absolute top-0 left-0 right-0 z-50">
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-        <div className="flex justify-between items-center h-16">
+        <div className="flex justify-between items-center h-20 pt-4">
           {/* Logo */}
-          <Link href={isAuthenticated ? '/analyze' : '/'} className="flex items-center gap-2 hover:opacity-70 transition-opacity">
-            <span className="text-2xl">✨</span>
-            <span className="text-xl font-bold bg-gradient-to-r from-pink-600 to-pink-500 bg-clip-text text-transparent tracking-tight">
+          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-all">
+            <span className="text-3xl drop-shadow-lg">✨</span>
+            <span className="text-2xl font-black bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 bg-clip-text text-transparent tracking-tight drop-shadow-lg">
               Glimmr
             </span>
           </Link>
@@ -73,10 +74,10 @@ export default function Header() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`text-sm font-semibold tracking-wider uppercase transition-colors ${
+                  className={`text-sm font-bold tracking-wider uppercase transition-colors ${
                     isActive(link.href)
-                      ? 'text-neutral-900'
-                      : 'text-neutral-600 hover:text-neutral-900'
+                      ? 'text-black'
+                      : 'text-gray-800 hover:text-black'
                   }`}
                 >
                   {link.label}
@@ -145,16 +146,17 @@ export default function Header() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-8">
+              <div className="flex items-center gap-4">
                 <Link
                   href="/login"
-                  className="text-sm font-semibold text-neutral-700 hover:text-neutral-900 tracking-wider uppercase transition-colors"
+                  className="px-6 py-2 text-base font-black text-gray-900 hover:text-rose-600 transition-all drop-shadow-md"
+                  style={{ textShadow: '0 2px 4px rgba(255,255,255,0.9)' }}
                 >
                   Log In
                 </Link>
                 <Link
                   href="/register"
-                  className="text-sm font-bold text-neutral-900 hover:text-primary-600 tracking-wider uppercase transition-colors underline underline-offset-4 decoration-2"
+                  className="px-7 py-3 text-base font-black bg-gradient-to-r from-rose-500 via-pink-500 to-purple-500 text-white rounded-full hover:shadow-xl hover:scale-105 transition-all shadow-lg"
                 >
                   Sign Up
                 </Link>

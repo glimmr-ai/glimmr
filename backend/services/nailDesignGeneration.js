@@ -12,7 +12,8 @@ export async function generateNailDesigns(designOptions, options = {}) {
     generateAll = false, // If false, only generate primary design
     maxDesigns = 4,
     userId = null,
-    sessionId = null
+    sessionId = null,
+    skinAnalysis = null // Skin tone info for matching nail bed color
   } = options;
 
   console.log('\n💅 Starting Nail Design Generation...');
@@ -35,7 +36,7 @@ export async function generateNailDesigns(designOptions, options = {}) {
       const prompt = `${primaryOption.title}: ${primaryOption.description}`;
       const colors = primaryOption.colorPalette || [];
 
-      const imageUrl = await generateNailArt(prompt, 'realistic', colors);
+      const imageUrl = await generateNailArt(prompt, 'realistic', colors, skinAnalysis);
 
       results.primaryDesign = {
         ...primaryOption,
@@ -54,7 +55,7 @@ export async function generateNailDesigns(designOptions, options = {}) {
           const prompt = `${altOption.title}: ${altOption.description}`;
           const colors = altOption.colorPalette || [];
 
-          const imageUrl = await generateNailArt(prompt, 'realistic', colors);
+          const imageUrl = await generateNailArt(prompt, 'realistic', colors, skinAnalysis);
 
           results.alternativeDesigns.push({
             ...altOption,
@@ -127,7 +128,7 @@ export async function generateNailDesigns(designOptions, options = {}) {
  * Regenerate a single nail design
  */
 export async function regenerateNailDesign(designOption, options = {}) {
-  const { userId = null, sessionId = null } = options;
+  const { userId = null, sessionId = null, skinAnalysis = null } = options;
 
   console.log('\n🔄 Regenerating Nail Design...');
 
@@ -137,7 +138,7 @@ export async function regenerateNailDesign(designOption, options = {}) {
     const prompt = `${designOption.title}: ${designOption.description}`;
     const colors = designOption.colorPalette || [];
 
-    const imageUrl = await generateNailArt(prompt, 'realistic', colors);
+    const imageUrl = await generateNailArt(prompt, 'realistic', colors, skinAnalysis);
     const generationTime = Date.now() - startTime;
 
     console.log(`\n✅ Regeneration Complete!`);

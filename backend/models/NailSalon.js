@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const nailSalonSchema = new mongoose.Schema({
   // Google Places ID (unique identifier)
@@ -230,4 +230,4 @@ nailSalonSchema.methods.distanceFrom = function(lat, lng) {
   return R * c; // Distance in miles
 };
 
-module.exports = mongoose.model('NailSalon', nailSalonSchema);
+export default mongoose.model('NailSalon', nailSalonSchema);

@@ -252,7 +252,7 @@ function extractContextClues(textDescription) {
 /**
  * Get the nail analysis prompt with safety guardrails
  */
-function getNailAnalysisPrompt(textDescription, predefinedOptions, contextClues, hasPhotos) {
+function getNailAnalysisPrompt(textDescription, predefinedOptions, contextClues, hasPhotos, hasHandPhoto, hasOutfitPhoto) {
   const optionsText = predefinedOptions ? `
 PREDEFINED OPTIONS:
 - Colors: ${predefinedOptions.colors?.join(', ') || 'none specified'}
@@ -271,9 +271,42 @@ EXTRACTED CONTEXT:
 
   const photoContext = hasPhotos ?
     'Analyze the inspiration photos provided.' :
-    'No photos provided - design based on text description.';
+    'No inspiration photos provided - design based on text description.';
 
-  return `You are an expert nail artist and designer. ${photoContext}
+  const handPhotoContext = hasHandPhoto ?
+    `\n\n=== HAND PHOTO ANALYSIS ===
+A photo of the user's hand has been provided. Please analyze:
+1. **Skin Tone**: Identify the skin tone (fair, light, medium, tan, deep, dark) and undertones (warm, cool, neutral)
+2. **Skin Condition**: Look for visible signs of:
+   - Dryness or dehydration
+   - Texture issues
+   - Cuticle health
+   - Overall skin health
+3. **Hand Shape**: Analyze finger length, nail bed size, and hand proportions
+4. **Color Recommendations**: Based on the skin tone and undertones, recommend colors that will complement their natural coloring
+
+If you detect any skin concerns, provide helpful tips in the "skinCareTips" field.
+
+**IMPORTANT**: Include the "skinAnalysis" object in your response with all fields.` :
+    '\n\nNo hand photo provided - color recommendations will be general.\n\n**IMPORTANT**: If no hand photo is provided, set "skinAnalysis" to null in your response.';
+
+  const outfitPhotoContext = hasOutfitPhoto ?
+    `\n\n=== OUTFIT PHOTO ANALYSIS ===
+A photo of the user's outfit has been provided. Please analyze:
+1. **Outfit Colors**: Identify the dominant colors, accent colors, and overall color scheme
+2. **Outfit Style**: Determine the style (casual, formal, elegant, edgy, boho, modern, traditional, etc.)
+3. **Outfit Vibe**: What's the overall mood/aesthetic (romantic, professional, fun, glamorous, minimalist, etc.)
+4. **Pattern & Texture**: Note any patterns (floral, geometric, solid) and textures (silk, lace, denim, etc.)
+5. **Color Matching Strategy**: Based on the outfit, recommend whether nail colors should:
+   - Match the outfit exactly
+   - Complement with analogous colors
+   - Contrast for a bold statement
+   - Use accent colors from the outfit
+
+**CRITICAL**: Use the outfit analysis to inform ALL nail design recommendations. The nail designs should harmonize with the outfit's colors, style, and vibe. Include the outfit color analysis in the "extractedContext" field.` :
+    '\n\nNo outfit photo provided - nail designs will be based on text description and preferences only.';
+
+  return `You are an expert nail artist and designer. ${photoContext}${handPhotoContext}${outfitPhotoContext}
 
 === SAFETY GUARDRAILS ===
 IMMEDIATELY REJECT if the request contains:
@@ -305,7 +338,11 @@ If input is minimal (like "my outfit is red and im attending an indian wedding")
 NEVER say "not enough information" - always provide creative options!
 
 === RETURN FORMAT ===
-Return valid JSON ONLY (no markdown, no code blocks):
+Return valid JSON ONLY (no markdown, no code blocks).
+
+**CRITICAL VALIDATION RULES:**
+- "difficultyLevel" must be EXACTLY one of: "beginner", "intermediate", or "advanced" (NO compound values like "intermediate to advanced")
+- All enum fields must use exact values specified below
 
 {
   "contentSafe": true,
@@ -315,7 +352,34 @@ Return valid JSON ONLY (no markdown, no code blocks):
     "outfitColors": ["red", "gold"],
     "eventType": "indian wedding",
     "vibe": "elegant",
-    "seasonality": "current"
+    "seasonality": "current",
+    "outfitAnalysis": {
+      "dominantColors": ["red", "gold", "cream"],
+      "accentColors": ["gold"],
+      "style": "traditional indian",
+      "vibe": "elegant and festive",
+      "patterns": ["embroidered", "beaded"],
+      "textures": ["silk", "satin"],
+      "colorMatchingStrategy": "complement with analogous colors - use outfit's gold accents"
+    }
+  },
+  "skinAnalysis": {
+    "skinTone": "medium",
+    "undertones": "warm",
+    "skinCondition": {
+      "dryness": "mild",
+      "textureIssues": "none",
+      "cuticleHealth": "good",
+      "overallHealth": "healthy"
+    },
+    "handShape": {
+      "fingerLength": "medium",
+      "nailBedSize": "medium",
+      "proportions": "balanced"
+    },
+    "recommendedColors": ["warm reds", "golds", "coral", "peach", "burgundy"],
+    "colorsToAvoid": ["cool blues", "silver"],
+    "skinCareTips": ["Apply cuticle oil daily", "Use hand cream with SPF"]
   },
   "suggestedDesigns": [
     {
@@ -557,24 +621,42 @@ async function callClaude(images, prompt) {
  * Parse AI response to JSON
  */
 function parseResponse(responseText) {
+  // Log the first 500 chars for debugging
+  console.log('   📝 Raw response preview:', responseText.substring(0, 500));
+
+  // Try parsing as-is
   try {
     return JSON.parse(responseText);
-  } catch {}
+  } catch (e) {
+    console.log('   ⚠️ Direct JSON parse failed:', e.message);
+  }
 
+  // Try extracting from markdown code block
   const jsonMatch = responseText.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
   if (jsonMatch) {
     try {
-      return JSON.parse(jsonMatch[1]);
-    } catch {}
+      const parsed = JSON.parse(jsonMatch[1]);
+      console.log('   ✅ Extracted JSON from code block');
+      return parsed;
+    } catch (e) {
+      console.log('   ⚠️ Code block JSON parse failed:', e.message);
+    }
   }
 
+  // Try extracting the largest JSON object
   const objectMatch = responseText.match(/\{[\s\S]*\}/);
   if (objectMatch) {
     try {
-      return JSON.parse(objectMatch[0]);
-    } catch {}
+      const parsed = JSON.parse(objectMatch[0]);
+      console.log('   ✅ Extracted JSON object from text');
+      return parsed;
+    } catch (e) {
+      console.log('   ⚠️ Object extraction parse failed:', e.message);
+    }
   }
 
+  // Log full response for debugging
+  console.error('   ❌ Full response text:', responseText);
   throw new Error('Could not parse AI response as JSON');
 }
 
@@ -583,6 +665,8 @@ function parseResponse(responseText) {
  */
 export async function analyzeNailDesign({
   photoPaths = [],
+  handPhotoPath = null,
+  outfitPhotoPath = null,
   textDescription,
   predefinedOptions = null,
   userId = null,
@@ -608,12 +692,43 @@ export async function analyzeNailDesign({
     const images = await prepareImages(photoPaths);
     const hasPhotos = images.length > 0;
 
+    // Prepare hand photo separately if provided
+    let handImage = null;
+    if (handPhotoPath) {
+      const handImages = await prepareImages([handPhotoPath]);
+      if (handImages.length > 0) {
+        handImage = handImages[0];
+      }
+    }
+    const hasHandPhoto = handImage !== null;
+
+    // Prepare outfit photo separately if provided
+    let outfitImage = null;
+    if (outfitPhotoPath) {
+      const outfitImages = await prepareImages([outfitPhotoPath]);
+      if (outfitImages.length > 0) {
+        outfitImage = outfitImages[0];
+      }
+    }
+    const hasOutfitPhoto = outfitImage !== null;
+
+    // Combine all images for analysis (inspiration photos + hand photo + outfit photo)
+    const allImages = [...images];
+    if (handImage) {
+      allImages.push(handImage);
+    }
+    if (outfitImage) {
+      allImages.push(outfitImage);
+    }
+
     // Get analysis prompt
     const prompt = getNailAnalysisPrompt(
       textDescription,
       predefinedOptions,
       contextClues,
-      hasPhotos
+      hasPhotos,
+      hasHandPhoto,
+      hasOutfitPhoto
     );
 
     // Try providers in order
@@ -631,19 +746,19 @@ export async function analyzeNailDesign({
         try {
           switch (config.provider) {
             case 'gemini':
-              responseText = await callGemini(images, prompt);
+              responseText = await callGemini(allImages, prompt);
               if (responseText) provider = config.displayName;
               break;
             case 'perplexity':
-              responseText = await callPerplexity(images, prompt);
+              responseText = await callPerplexity(allImages, prompt);
               if (responseText) provider = config.displayName;
               break;
             case 'openai':
-              responseText = await callOpenAI(images, prompt);
+              responseText = await callOpenAI(allImages, prompt);
               if (responseText) provider = config.displayName;
               break;
             case 'anthropic':
-              responseText = await callClaude(images, prompt);
+              responseText = await callClaude(allImages, prompt);
               if (responseText) provider = config.displayName;
               break;
           }
@@ -657,21 +772,21 @@ export async function analyzeNailDesign({
 
     // Fallback to hardcoded order
     if (!responseText) {
-      responseText = await callGemini(images, prompt);
+      responseText = await callGemini(allImages, prompt);
       if (responseText) provider = 'Google Gemini';
 
       if (!responseText) {
-        responseText = await callPerplexity(images, prompt);
+        responseText = await callPerplexity(allImages, prompt);
         if (responseText) provider = 'Perplexity Pro';
       }
 
       if (!responseText) {
-        responseText = await callOpenAI(images, prompt);
+        responseText = await callOpenAI(allImages, prompt);
         if (responseText) provider = 'OpenAI';
       }
 
       if (!responseText) {
-        responseText = await callClaude(images, prompt);
+        responseText = await callClaude(allImages, prompt);
         if (responseText) provider = 'Claude';
       }
     }

@@ -18,6 +18,7 @@ const PhotoUpload: React.FC<PhotoUploadProps> = ({
 }) => {
   const [isDragActive, setIsDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previews, setPreviews] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const validateFiles = (files: File[]): File[] => {
@@ -53,11 +54,21 @@ const PhotoUpload: React.FC<PhotoUploadProps> = ({
       const validFiles = validateFiles(fileArray);
 
       if (validFiles.length > 0) {
+        // Create preview URLs
+        const newPreviews = validFiles.map(file => URL.createObjectURL(file));
+        setPreviews(newPreviews);
         onPhotosSelected(validFiles);
       }
     },
     [onPhotosSelected, maxPhotos]
   );
+
+  // Cleanup preview URLs on unmount
+  React.useEffect(() => {
+    return () => {
+      previews.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [previews]);
 
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -136,6 +147,24 @@ const PhotoUpload: React.FC<PhotoUploadProps> = ({
 
       {error && (
         <p className="mt-2 text-sm text-red-600">{error}</p>
+      )}
+
+      {/* Image Previews */}
+      {previews.length > 0 && (
+        <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {previews.map((preview, index) => (
+            <div key={index} className="relative aspect-square rounded-lg overflow-hidden border-2 border-gray-200">
+              <img
+                src={preview}
+                alt={`Preview ${index + 1}`}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute top-1 right-1 bg-green-500 text-white text-xs px-2 py-1 rounded">
+                ✓
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

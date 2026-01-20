@@ -7,19 +7,15 @@
 @layer base {
   html {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background-image: url('/vanity-bg2.png');
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-attachment: fixed;
     min-height: 100vh;
+    background: transparent !important;
   }
 
   body {
     @apply antialiased;
-    background: transparent;
     color: #292524;
   }
+
 
   /* Editorial Typography */
   h1, h2, h3, h4, h5, h6 {
@@ -104,7 +100,13 @@
   .text-balance {
     text-wrap: balance;
   }
+
+  .force-transparent {
+    background: none !important;
+    background-color: transparent !important;
+  }
 }
+
 
 /* Custom scrollbar - minimal */
 ::-webkit-scrollbar {

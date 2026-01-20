@@ -23,11 +23,17 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
+    <html lang="en" style={{ background: 'transparent' }}>
+      <body
+        className={inter.className}
+        style={{
+          background: 'url(/vanity-bg.png) center center / cover fixed',
+          minHeight: '100vh'
+        }}
+      >
         <Providers>
           <Header />
-          <main className="min-h-screen">{children}</main>
+          <main style={{ minHeight: '100vh', background: 'transparent' }}>{children}</main>
           <Footer />
           <Toaster
             position="top-center"

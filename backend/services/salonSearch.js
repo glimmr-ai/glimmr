@@ -1,6 +1,8 @@
 // Salon search service with Google Places API and MongoDB caching
 import dotenv from 'dotenv';
 import crypto from 'crypto';
+import NailSalon from '../models/NailSalon.js';
+import UsageLog from '../models/UsageLog.js';
 
 dotenv.config();
 
@@ -206,8 +208,6 @@ export async function searchNailSalons({
     console.log(`   Location: ${lat}, ${lng}`);
     console.log(`   Radius: ${radiusMiles} miles`);
 
-    const NailSalon = (await import('../models/NailSalon.js')).default;
-
     // Search with caching
     const salons = await searchWithCache(lat, lng, radiusMiles, NailSalon);
 
@@ -225,7 +225,6 @@ export async function searchNailSalons({
     // Log usage
     if (userId) {
       try {
-        const UsageLog = (await import('../models/UsageLog.js')).default;
         const estimatedCost = topSalons[0]?.fromCache ? 0 : 0.032; // $0.032 per search if not cached
 
         await UsageLog.create({
@@ -257,7 +256,6 @@ export async function searchNailSalons({
     // Log error
     if (userId) {
       try {
-        const UsageLog = (await import('../models/UsageLog.js')).default;
         await UsageLog.create({
           userId,
           sessionId,
@@ -294,8 +292,6 @@ export async function submitUserSalon({
 }) {
   try {
     console.log('\n📍 Submitting User Salon...');
-
-    const NailSalon = (await import('../models/NailSalon.js')).default;
 
     // Create a pseudo place ID for user-submitted salons
     const placeId = `user_${crypto.randomBytes(8).toString('hex')}`;
