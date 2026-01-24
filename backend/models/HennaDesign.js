@@ -51,6 +51,7 @@ const hennaDesignSchema = new mongoose.Schema({
   // AI Analysis results
   analysis: {
     bodyPart: String,
+    bodyPartDetails: mongoose.Schema.Types.Mixed, // Granular body part selections (e.g., { hands: ['palm', 'back_of_hand'], legs: ['up_to_knee'] })
     designStyles: [String],
     dominantPatterns: [String],
     complexity: String,

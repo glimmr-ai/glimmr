@@ -106,14 +106,30 @@ function checkContentSafety(textDescription, predefinedOptions) {
  * Get the henna analysis prompt with safety guardrails
  */
 function getHennaAnalysisPrompt(textDescription, predefinedOptions, hasPhotos, hasBodyPartPhoto, hasOutfitPhoto) {
+  // Format body part details for the prompt
+  let bodyPartDetailsText = '';
+  if (predefinedOptions?.bodyPartDetails) {
+    const details = predefinedOptions.bodyPartDetails;
+    const detailParts = [];
+    for (const [part, selections] of Object.entries(details)) {
+      if (Array.isArray(selections) && selections.length > 0) {
+        detailParts.push(`${part}: ${selections.join(', ')}`);
+      }
+    }
+    if (detailParts.length > 0) {
+      bodyPartDetailsText = `\n- Body Part SPECIFIC Areas: ${detailParts.join('; ')}`;
+    }
+  }
+
   const optionsText = predefinedOptions ? `
 PREDEFINED OPTIONS:
-- Body Part: ${predefinedOptions.bodyPart || 'not specified'} (${predefinedOptions.bodyPartDetail || 'no detail'})
+- Body Parts Selected: ${predefinedOptions.bodyParts?.join(', ') || predefinedOptions.bodyPart || 'not specified'}${bodyPartDetailsText}
 - Design Styles: ${predefinedOptions.designStyle?.join(', ') || 'none specified'}
 - Occasion: ${predefinedOptions.occasion || 'none specified'}
 - Complexity: ${predefinedOptions.complexity || 'none specified'}
 - Patterns: ${predefinedOptions.patterns?.join(', ') || 'none specified'}
-- Coverage: ${predefinedOptions.coverage || 'none specified'}
+- Coverage Density: ${predefinedOptions.coverage || 'none specified'}
+- Custom Coverage Instructions: ${predefinedOptions.customCoverage || 'none'}
 ` : '';
 
   const photoContext = hasPhotos ?
@@ -172,11 +188,12 @@ Provide personalized henna design recommendations based on:
 2. Design style preferences (Traditional Indian, Arabic, Modern, etc.)
 3. Occasion (wedding, festival, casual, etc.)
 4. Complexity level and time available
-5. Pattern preferences (floral, geometric, paisley, etc.)
+5. **CRITICAL - User's Pattern preferences**: If the user specified patterns (like "mango, elephant", "peacock, paisley", etc.), you MUST incorporate these specific motifs prominently in ALL your design recommendations. Do NOT ignore user-specified patterns.
 6. Cultural significance and meaning of motifs
 
 For each design:
 - **MUST include "bodyPart" field** specifying which body part this design is for (hands/feet/arms/etc.)
+- **MUST include user-specified patterns/motifs** in the "patterns" array - these are NON-NEGOTIABLE
 - Generate creative, culturally-informed recommendations
 - Explain the cultural origin and significance
 - Provide realistic time estimates

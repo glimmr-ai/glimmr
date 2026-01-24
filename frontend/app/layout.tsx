@@ -27,7 +27,7 @@ export default function RootLayout({
       <body
         className={inter.className}
         style={{
-          background: 'url(/vanity-bg.png) center center / cover fixed',
+          background: 'url(/vanitybg.png) center center / cover fixed',
           minHeight: '100vh'
         }}
       >

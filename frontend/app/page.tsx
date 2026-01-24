@@ -26,9 +26,9 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-cover bg-center bg-fixed relative" style={{
-      backgroundImage: 'url(/vanity-bg.png)',
+      backgroundImage: 'url(/vanitybg.png)',
       imageRendering: 'crisp-edges',
-      background: 'url(/vanity-bg.png) center center / cover fixed'
+      background: 'url(/vanitybg.png) center center / cover fixed'
     }}>
       {/* Hero Section */}
       <section className="relative pt-32 pb-20 px-4 sm:px-6 lg:px-8 z-10">
@@ -36,9 +36,7 @@ export default function HomePage() {
           <div className="text-center">
             <div className="flex items-center justify-center gap-3 mb-6">
               <span className="text-4xl drop-shadow-lg">✨</span>
-              <h2 className="text-4xl font-black bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 bg-clip-text text-transparent" style={{
-                textShadow: '0 2px 4px rgba(0,0,0,0.1)'
-              }}>Glimmr</h2>
+              <h2 className="text-4xl font-black bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 bg-clip-text text-transparent">Glimmr</h2>
               <span className="text-4xl drop-shadow-lg">✨</span>
             </div>
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 text-black" style={{
@@ -73,10 +71,14 @@ export default function HomePage() {
       {/* How Glimmr Works Section */}
       <section className="py-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-3xl font-bold text-center text-black mb-3" style={{
-            textShadow: '0 2px 4px rgba(0,0,0,0.1)'
-          }}>
-            How Glimmr Works
+          <h2 className="text-3xl font-bold text-center mb-3">
+            <span className="text-black" style={{
+              textShadow: '0 2px 4px rgba(0,0,0,0.1)'
+            }}>How </span>
+            <span className="bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 bg-clip-text text-transparent font-black">Glimmr</span>
+            <span className="text-black" style={{
+              textShadow: '0 2px 4px rgba(0,0,0,0.1)'
+            }}> Works</span>
           </h2>
           <p className="text-lg text-black font-semibold text-center mb-12 max-w-2xl mx-auto" style={{
             textShadow: '0 1px 3px rgba(0,0,0,0.08)'
@@ -182,8 +184,10 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
             <div className="rounded-2xl p-8 bg-transparent border-3 border-black/20 shadow-xl">
-              <h2 className="text-3xl font-bold text-black mb-8">
-                Why Choose Glimmr?
+              <h2 className="text-3xl font-bold mb-8">
+                <span className="text-black">Why Choose </span>
+                <span className="bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 bg-clip-text text-transparent font-black">Glimmr</span>
+                <span className="text-black">?</span>
               </h2>
 
               <div className="space-y-6">

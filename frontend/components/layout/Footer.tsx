@@ -55,6 +55,16 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/nails" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                  Nail Art
+                </Link>
+              </li>
+              <li>
+                <Link href="/henna" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                  Henna Designs
+                </Link>
+              </li>
+              <li>
                 <Link href="/history" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
                   History
                 </Link>

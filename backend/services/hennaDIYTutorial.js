@@ -1,7 +1,9 @@
+import { getHennaTutorials } from './youtubeSearch.js';
+
 /**
  * Generate DIY tutorial for henna application
  */
-export function generateDIYTutorial(design, skinAnalysis = null) {
+export async function generateDIYTutorial(design, skinAnalysis = null) {
   const { complexity, bodyPart, patterns, culturalOrigin } = design;
 
   // Determine skill level
@@ -229,82 +231,23 @@ export function generateDIYTutorial(design, skinAnalysis = null) {
     }
   ];
 
-  // YouTube tutorial videos based on skill level
-  const tutorialVideos = [];
+  // YouTube tutorial videos based on skill level - dynamically search
+  console.log(`🔍 Searching for ${skillLevel} henna tutorials (${culturalOrigin})...`);
 
-  if (skillLevel === 'beginner') {
-    tutorialVideos.push(
-      {
-        title: 'Henna for Beginners - Basic Techniques and Simple Designs',
-        url: 'https://www.youtube.com/watch?v=5YlLLcZxKRg',
-        channel: 'Henna by Divya',
-        duration: '15:32',
-        description: 'Learn basic henna application techniques including how to hold the cone, create consistent lines, and make simple patterns perfect for beginners.',
-        skillLevel: 'beginner',
-        topics: ['cone holding', 'basic lines', 'simple patterns', 'dots and circles']
-      },
-      {
-        title: 'Easy Henna Design Tutorial for Beginners Step by Step',
-        url: 'https://www.youtube.com/watch?v=u0nfhZvKzQg',
-        channel: 'Henna Creation',
-        duration: '8:45',
-        description: 'Step-by-step tutorial showing how to create a beautiful, simple henna design on hands. Perfect for first-time henna applicators.',
-        skillLevel: 'beginner',
-        topics: ['hand design', 'simple motifs', 'beginner-friendly', 'step by step']
-      }
-    );
-  } else if (skillLevel === 'intermediate') {
-    tutorialVideos.push(
-      {
-        title: 'Intermediate Henna Mehndi Design - Floral Patterns and Details',
-        url: 'https://www.youtube.com/watch?v=XqE3e0z1234',
-        channel: 'Mehndi Artistica',
-        duration: '22:18',
-        description: 'Learn to create more complex floral patterns, paisley designs, and intricate detailing for intermediate level henna artists.',
-        skillLevel: 'intermediate',
-        topics: ['floral patterns', 'paisley', 'shading', 'detail work']
-      },
-      {
-        title: 'Arabic Henna Design Tutorial - Gulf Style Mehndi',
-        url: 'https://www.youtube.com/watch?v=JmYdT9q9234',
-        channel: 'Henna by Aroosa',
-        duration: '18:45',
-        description: 'Master the flowing, bold strokes of Arabic/Gulf style henna with this intermediate tutorial covering traditional motifs and modern variations.',
-        skillLevel: 'intermediate',
-        topics: ['Arabic style', 'bold strokes', 'flowing designs', 'modern fusion']
-      }
-    );
-  } else {
-    // advanced
-    tutorialVideos.push(
-      {
-        title: 'Bridal Henna Full Hand Design - Advanced Techniques',
-        url: 'https://www.youtube.com/watch?v=8kLmJKS9876',
-        channel: 'Henna by Saima',
-        duration: '45:22',
-        description: 'Complete advanced bridal henna tutorial showing intricate patterns, detailed fill work, and professional techniques for full coverage designs.',
-        skillLevel: 'advanced',
-        topics: ['bridal design', 'full coverage', 'intricate details', 'professional techniques', 'portrait inclusion']
-      },
-      {
-        title: 'Advanced Rajasthani Bridal Mehndi - Traditional Full Arms',
-        url: 'https://www.youtube.com/watch?v=pQrN5xZ9876',
-        channel: 'Mehndi Masters',
-        duration: '52:15',
-        description: 'Learn advanced Rajasthani bridal mehndi techniques including peacock motifs, bride-groom portraits, mandala work, and full arm coverage with continuous patterns.',
-        skillLevel: 'advanced',
-        topics: ['Rajasthani style', 'full arms', 'portraits', 'peacock motifs', 'mandala', 'continuous coverage']
-      },
-      {
-        title: 'Indo-Arabic Fusion Henna - Advanced Pattern Blending',
-        url: 'https://www.youtube.com/watch?v=t7VnKLm9876',
-        channel: 'Henna Art Academy',
-        duration: '38:40',
-        description: 'Master the art of blending Indian and Arabic styles with advanced shading, 3D effects, and contemporary fusion techniques.',
-        skillLevel: 'advanced',
-        topics: ['fusion style', '3D effects', 'advanced shading', 'contemporary designs']
-      }
-    );
+  let tutorialVideos = [];
+  try {
+    tutorialVideos = await getHennaTutorials(skillLevel, culturalOrigin, patterns) || [];
+    console.log(`   ✅ Found ${tutorialVideos.length} tutorial videos`);
+  } catch (error) {
+    console.error('   ⚠️ Failed to fetch YouTube tutorials:', error.message);
+    // Fall back to static tutorials if API fails
+    tutorialVideos = getFallbackTutorials(skillLevel);
+  }
+
+  // If no videos found or API failed, use fallback
+  if (tutorialVideos.length === 0) {
+    console.log('   ℹ️ Using fallback tutorials');
+    tutorialVideos = getFallbackTutorials(skillLevel);
   }
 
   return {
@@ -326,4 +269,71 @@ export function generateDIYTutorial(design, skinAnalysis = null) {
       'The best henna artists started as beginners too!'
     ]
   };
+}
+
+/**
+ * Fallback tutorials in case YouTube API fails
+ * Note: These are YouTube search links that will show relevant results
+ * instead of direct video links that may become unavailable
+ */
+function getFallbackTutorials(skillLevel) {
+  const fallbackVideos = {
+    beginner: [
+      {
+        title: 'Simple Mehndi Design for Beginners',
+        url: 'https://www.youtube.com/results?search_query=easy+simple+mehndi+henna+design+beginners+tutorial',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Learn basic henna application techniques including how to hold the cone, create consistent lines, and make simple patterns perfect for beginners.'
+      },
+      {
+        title: 'Step by Step Henna Tutorial for First Timers',
+        url: 'https://www.youtube.com/results?search_query=step+by+step+henna+tutorial+beginners+hands',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Step-by-step tutorial showing how to create a beautiful, simple henna design on hands. Perfect for first-time henna applicators.'
+      }
+    ],
+    intermediate: [
+      {
+        title: 'Arabic Mehndi Design Tutorial',
+        url: 'https://www.youtube.com/results?search_query=arabic+mehndi+design+tutorial+intermediate',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Learn to create more complex floral patterns, paisley designs, and intricate detailing for intermediate level henna artists.'
+      },
+      {
+        title: 'Indian Mehndi Design Tutorial',
+        url: 'https://www.youtube.com/results?search_query=indian+mehndi+design+tutorial+hands',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Master the flowing, bold strokes of traditional Indian henna with this intermediate tutorial covering traditional motifs and modern variations.'
+      }
+    ],
+    advanced: [
+      {
+        title: 'Bridal Mehndi Full Hand Tutorial',
+        url: 'https://www.youtube.com/results?search_query=bridal+mehndi+full+hand+tutorial+design',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Complete advanced bridal henna tutorial showing intricate patterns, detailed fill work, and professional techniques for full coverage designs.'
+      },
+      {
+        title: 'Dulhan Bridal Mehndi Design',
+        url: 'https://www.youtube.com/results?search_query=dulhan+bridal+mehndi+design+full+hand',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Learn advanced Rajasthani bridal mehndi techniques including peacock motifs, bride-groom portraits, mandala work, and full arm coverage with continuous patterns.'
+      },
+      {
+        title: 'Professional Intricate Henna Design',
+        url: 'https://www.youtube.com/results?search_query=professional+intricate+henna+mehndi+design+tutorial',
+        channel: 'YouTube Search',
+        duration: 'Various',
+        description: 'Master the art of blending Indian and Arabic styles with advanced shading, 3D effects, and contemporary fusion techniques.'
+      }
+    ]
+  };
+
+  return fallbackVideos[skillLevel] || fallbackVideos.beginner;
 }

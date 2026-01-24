@@ -5,6 +5,23 @@ import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import { createClient } from 'redis';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+// Get __dirname equivalent in ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Ensure uploads directories exist
+const uploadsDir = path.join(__dirname, 'uploads');
+const generatedDir = path.join(uploadsDir, 'generated');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+if (!fs.existsSync(generatedDir)) {
+  fs.mkdirSync(generatedDir, { recursive: true });
+}
 
 
 // Load environment variables FIRST
@@ -109,11 +126,13 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Serve static files from uploads directory with CORS headers
+const uploadsPath = path.join(__dirname, 'uploads');
+console.log('📁 Serving static files from:', uploadsPath);
 app.use('/uploads', (req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Cross-Origin-Resource-Policy', 'cross-origin');
   next();
-}, express.static('uploads'));
+}, express.static(uploadsPath));
 
 // Request logging middleware (helpful for debugging)
 app.use((req, res, next) => {
@@ -139,23 +158,31 @@ mongoose.connect(process.env.MONGODB_URI)
 let redisClient;
 try {
   redisClient = createClient({
-    url: process.env.REDIS_URL
+    url: process.env.REDIS_URL,
+    socket: {
+      reconnectStrategy: (retries) => {
+        if (retries > 10) {
+          console.log('⚠️  Redis reconnection limit reached. Running without cache.');
+          return false; // Stop reconnecting after 10 attempts
+        }
+        return Math.min(retries * 100, 3000);
+      },
+      tls: process.env.REDIS_URL?.includes('upstash.io') // Enable TLS for Upstash
+    }
   });
 
   redisClient.on('error', (err) => {
-    console.error('❌ Redis Error:', err.message);
+    // Silently handle errors - Redis is optional for caching
   });
-  
+
   redisClient.on('connect', () => {
     console.log('✅ Redis Connected');
   });
 
   await redisClient.connect();
 } catch (error) {
-  console.error('❌ Redis Connection Error:', error.message);
-  console.log('⚠️  Make sure Redis is running:');
-  console.log('   docker ps | grep redis');
-  console.log('   If not running: docker start glimmr-redis');
+  console.warn('⚠️  Redis unavailable. Running without cache (slower but functional).');
+  redisClient = null;
 }
 
 // Export Redis client
@@ -213,6 +240,9 @@ import analysisRoutes from './routes/analysis.js';
 import recommendationRoutes from './routes/recommendations.js';
 import userRoutes from './routes/user.js';
 import adminRoutes from './routes/admin.js';
+import nailsRoutes from './routes/nails.js';
+import hennaRoutes from './routes/henna.js';
+import ratingsRoutes from './routes/ratings.js';
 
 // Use routes
 app.use('/api/auth', authRoutes);
@@ -220,17 +250,20 @@ app.use('/api/analysis', analysisRoutes);
 app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/nails', nailsRoutes);
+app.use('/api/henna', hennaRoutes);
+app.use('/api/ratings', ratingsRoutes);
 
 // ========================================
 // ERROR HANDLERS
 // ========================================
 
-// 404 handler
-app.use('*', (req, res) => {
-  console.log('❌ 404 - Route not found:', req.method, req.originalUrl);
-  res.status(404).json({ 
+// 404 handler - only for API routes, not static files
+app.use('/api/*', (req, res) => {
+  console.log('❌ 404 - API route not found:', req.method, req.originalUrl);
+  res.status(404).json({
     success: false,
-    message: 'Route not found',
+    message: 'API route not found',
     path: req.originalUrl,
     method: req.method,
     availableRoutes: [

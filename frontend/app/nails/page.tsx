@@ -272,20 +272,22 @@ export default function NailsPage() {
             </p>
           </div>
 
-          <div className="bg-transparent border-3 border-black/20 shadow-xl rounded-2xl p-8 mb-8">
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-8 mb-8" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
           {/* Text Description - REQUIRED */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+            <h2 className="text-2xl font-bold text-black mb-2">
               Describe What You Want <span className="text-red-500">*</span>
             </h2>
-            <p className="text-sm text-gray-500 mb-4">
+            <p className="text-sm text-black font-semibold mb-4">
               Not sure? That's okay! Just tell us ANYTHING - like "my outfit is red and im going to an indian wedding" or "something fun for vacation"
             </p>
             <textarea
               value={textDescription}
               onChange={(e) => setTextDescription(e.target.value)}
               placeholder="Example: My outfit is red and im attending an indian wedding, or I want something elegant for a date night, or Just give me something fun and colorful!"
-              className="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-transparent resize-none"
+              className="w-full p-4 border border-white/40 rounded-2xl focus:ring-1 focus:ring-white/60 focus:border-white/60 resize-none bg-white/10 backdrop-blur-lg placeholder-black/60 text-black font-semibold"
               rows={4}
               disabled={isAnalyzing}
             />
@@ -293,10 +295,10 @@ export default function NailsPage() {
 
           {/* Photo Upload - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Upload Inspiration Photos <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Upload Inspiration Photos <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Have nail designs you love? Upload 1-5 inspiration photos (from Instagram, Pinterest, or anywhere!)
             </p>
             <PhotoUpload
@@ -308,10 +310,10 @@ export default function NailsPage() {
 
           {/* Hand Photo Upload - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Upload a Photo of Your Hand <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Upload a Photo of Your Hand <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Upload a photo of your hand so our AI can analyze your skin tone, undertones, and recommend colors that complement you perfectly.
               We can also detect skin conditions like dryness and provide helpful tips!
             </p>
@@ -329,10 +331,10 @@ export default function NailsPage() {
 
           {/* Outfit Photo Upload - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Upload Your Outfit Photo <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Upload Your Outfit Photo <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Planning nails for a specific outfit? Upload a photo of what you'll be wearing! Our AI will analyze the colors, style, and vibe to create perfectly matching nail designs.
             </p>
             <PhotoUpload
@@ -349,8 +351,8 @@ export default function NailsPage() {
 
           {/* Color Selection - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Colors <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Colors <span className="text-black font-bold">(Optional)</span>
             </h2>
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
               {colorOptions.map((color) => (
@@ -358,17 +360,19 @@ export default function NailsPage() {
                   key={color.value}
                   onClick={() => toggleSelection(color.value, selectedColors, setSelectedColors)}
                   disabled={isAnalyzing}
-                  className={`p-3 rounded-lg border-2 transition-all ${
+                  className={`p-3 rounded-2xl border transition-all transform hover:scale-105 bg-white/10 backdrop-blur-lg ${
                     selectedColors.includes(color.value)
-                      ? 'border-pink-500 bg-pink-50'
-                      : 'border-gray-200 hover:border-pink-300'
+                      ? 'border-white/60 shadow-lg'
+                      : 'border-white/30 hover:border-white/50'
                   }`}
                 >
                   <div
-                    className="w-8 h-8 rounded-full mx-auto mb-1 border border-gray-300"
-                    style={{ backgroundColor: color.hex }}
+                    className="w-8 h-8 rounded-full mx-auto mb-1 border border-white/50"
+                    style={{
+                      backgroundColor: color.hex
+                    }}
                   />
-                  <span className="text-xs text-gray-700">{color.name}</span>
+                  <span className="text-xs text-black font-bold">{color.name}</span>
                 </button>
               ))}
             </div>
@@ -376,8 +380,8 @@ export default function NailsPage() {
 
           {/* Theme Selection - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Themes <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Themes <span className="text-black font-bold">(Optional)</span>
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {themeOptions.map((theme) => (
@@ -385,10 +389,10 @@ export default function NailsPage() {
                   key={theme.value}
                   onClick={() => toggleSelection(theme.value, selectedThemes, setSelectedThemes)}
                   disabled={isAnalyzing}
-                  className={`p-3 rounded-lg border-2 transition-all text-sm ${
+                  className={`p-3 rounded-2xl border transition-all text-sm font-bold transform hover:scale-105 bg-white/10 backdrop-blur-lg ${
                     selectedThemes.includes(theme.value)
-                      ? 'border-pink-500 bg-pink-50'
-                      : 'border-gray-200 hover:border-pink-300'
+                      ? 'border-white/60 text-black shadow-lg'
+                      : 'border-white/30 hover:border-white/50 text-black'
                   }`}
                 >
                   {theme.name}
@@ -399,8 +403,8 @@ export default function NailsPage() {
 
           {/* Style Selection - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Style <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Style <span className="text-black font-bold">(Optional)</span>
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {styleOptions.map((style) => (
@@ -408,10 +412,10 @@ export default function NailsPage() {
                   key={style.value}
                   onClick={() => toggleSelection(style.value, selectedStyles, setSelectedStyles)}
                   disabled={isAnalyzing}
-                  className={`p-3 rounded-lg border-2 transition-all text-sm ${
+                  className={`p-3 rounded-2xl border transition-all text-sm font-bold transform hover:scale-105 bg-white/10 backdrop-blur-lg ${
                     selectedStyles.includes(style.value)
-                      ? 'border-pink-500 bg-pink-50'
-                      : 'border-gray-200 hover:border-pink-300'
+                      ? 'border-white/60 text-black shadow-lg'
+                      : 'border-white/30 hover:border-white/50 text-black'
                   }`}
                 >
                   {style.name}
@@ -422,8 +426,8 @@ export default function NailsPage() {
 
           {/* Occasion Selection - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Occasion <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Occasion <span className="text-black font-bold">(Optional)</span>
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {occasionOptions.map((occasion) => (
@@ -431,10 +435,10 @@ export default function NailsPage() {
                   key={occasion.value}
                   onClick={() => toggleSelection(occasion.value, selectedOccasions, setSelectedOccasions)}
                   disabled={isAnalyzing}
-                  className={`p-3 rounded-lg border-2 transition-all text-sm ${
+                  className={`p-3 rounded-2xl border transition-all text-sm font-bold transform hover:scale-105 bg-white/10 backdrop-blur-lg ${
                     selectedOccasions.includes(occasion.value)
-                      ? 'border-pink-500 bg-pink-50'
-                      : 'border-gray-200 hover:border-pink-300'
+                      ? 'border-white/60 text-black shadow-lg'
+                      : 'border-white/30 hover:border-white/50 text-black'
                   }`}
                 >
                   {occasion.name}
@@ -445,26 +449,26 @@ export default function NailsPage() {
 
           {/* Location - OPTIONAL */}
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Find Nearby Nail Salons <span className="text-gray-400">(Optional)</span>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Find Nearby Nail Salons <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Get recommendations for nail salons near you
             </p>
             {!useLocation ? (
               <button
                 onClick={handleGetLocation}
                 disabled={isAnalyzing}
-                className="px-6 py-3 bg-white border-2 border-pink-500 text-pink-600 rounded-lg hover:bg-pink-50 transition-colors disabled:opacity-50"
+                className="px-6 py-3 bg-gradient-to-r from-pink-600 to-purple-600 text-white font-bold rounded-2xl hover:from-pink-700 hover:to-purple-700 transform hover:scale-105 transition-all disabled:opacity-50"
               >
                 📍 Use My Location
               </button>
             ) : (
-              <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                <p className="text-green-800">✅ Location enabled - we'll find salons near you!</p>
+              <div className="p-4 bg-green-50 border-2 border-green-400 rounded-lg">
+                <p className="text-green-800 font-bold">✅ Location enabled - we'll find salons near you!</p>
                 <button
                   onClick={() => setUseLocation(false)}
-                  className="text-sm text-green-600 hover:text-green-800 mt-2"
+                  className="text-sm text-green-600 hover:text-green-800 mt-2 font-semibold"
                 >
                   Remove location
                 </button>
@@ -483,15 +487,20 @@ export default function NailsPage() {
           <button
             onClick={handleAnalyze}
             disabled={isAnalyzing || !textDescription.trim()}
-            className="w-full py-4 bg-gradient-to-r from-pink-500 to-purple-500 text-white font-semibold rounded-lg hover:from-pink-600 hover:to-purple-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-105"
+            className="w-full py-4 font-bold text-xl rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] hover:-translate-y-1 shadow-lg"
+            style={{
+              background: 'linear-gradient(to right, #be185d, #7e22ce)',
+              color: '#ffffff',
+              opacity: 1
+            }}
           >
             {isAnalyzing ? (
-              <span className="flex items-center justify-center gap-2">
+              <span className="flex items-center justify-center gap-2" style={{ color: '#ffffff' }}>
                 <LoadingSpinner size="sm" />
                 {analysisStage || 'Designing your nails...'}
               </span>
             ) : (
-              '✨ Design My Nails!'
+              <span style={{ color: '#ffffff' }}>✨ Design My Nails! 💅</span>
             )}
           </button>
 

@@ -4,11 +4,21 @@ import { generateHennaDesign } from './imageGeneration.js';
  * Generate multiple henna design images based on AI analysis
  */
 export async function generateHennaDesigns(suggestedDesigns, options = {}) {
-  const { generateAll = false, maxDesigns = 4, userId, sessionId, coverage = '' } = options; // Added coverage option
+  const {
+    generateAll = false,
+    maxDesigns = 4,
+    userId,
+    sessionId,
+    coverage = '',
+    customCoverage = '',
+    bodyPartDetails = {},
+    userTextDescription = '' // Original user text (e.g., "no gap mehendi")
+  } = options;
 
   console.log(`\n🎨 === GENERATING HENNA DESIGN IMAGES ===`);
   console.log(`   Designs to generate: ${generateAll ? suggestedDesigns.length : Math.min(maxDesigns, suggestedDesigns.length)}`);
   console.log(`   Coverage requested: ${coverage || 'standard'}`);
+  console.log(`   Body part details: ${JSON.stringify(bodyPartDetails)}`);
   console.log(`   🎯 PREMIUM QUALITY MODE: Maximum resolution and detail`);
 
   const results = {
@@ -29,22 +39,39 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
 
     try {
       console.log(`\n   [${i + 1}/${designsToGenerate.length}] Generating: ${design.title}`);
+      console.log(`      Body Part (from design): "${design.bodyPart}"`);
       console.log(`      Cultural: ${design.culturalOrigin}`);
       console.log(`      Complexity: ${design.complexity}`);
 
-      const imageUrl = await generateHennaDesign(
-        design.description,
+      // Combine AI-generated description with user's original text for better fidelity
+      // This ensures keywords like "no gap mehendi" or "dense coverage" get through
+      const combinedPrompt = userTextDescription
+        ? `${design.description}. USER'S SPECIFIC REQUEST: ${userTextDescription}`
+        : design.description;
+
+      const imageResult = await generateHennaDesign(
+        combinedPrompt,
         design.bodyPart || 'hands', // fallback to hands if not specified
         design.culturalOrigin || 'traditional',
         design.patterns || [],
         design.culturalOrigin || 'traditional',
         design.coverage || coverage || '', // Pass coverage from design or options
-        design.customCoverage || options.customCoverage || '' // Pass custom coverage
+        customCoverage || userTextDescription, // Pass custom coverage or user text as fallback
+        1, // numImages - let auto-expansion handle it
+        design.complexity || 'intricate', // complexityLabel
+        bodyPartDetails // Pass body part details for granular control
       );
+
+      // generateHennaDesign may return a single URL string or an array of URLs
+      // Normalize to always work with arrays
+      const imageUrls = Array.isArray(imageResult) ? imageResult : [imageResult];
+      const primaryImageUrl = imageUrls[0];
+      const alternativeImageUrls = imageUrls.slice(1);
 
       const designResult = {
         ...design,
-        imageUrl,
+        imageUrl: primaryImageUrl,
+        alternativeImages: alternativeImageUrls, // Additional angles/views
         generatedAt: new Date()
       };
 
@@ -55,7 +82,7 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
         results.alternativeDesigns.push(designResult);
       }
 
-      console.log(`      ✅ Generated: ${imageUrl?.substring(0, 50)}...`);
+      console.log(`      ✅ Generated: ${primaryImageUrl?.substring(0, 50)}... (${imageUrls.length} images total)`);
 
     } catch (error) {
       console.error(`      ❌ Failed to generate design ${i + 1}:`, error.message);
@@ -94,24 +121,31 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
  * Regenerate a single henna design
  */
 export async function regenerateHennaDesign(designOption, options = {}) {
-  const { userId, sessionId } = options;
-
   console.log(`\n🔄 Regenerating henna design: ${designOption.title}`);
 
   try {
-    const imageUrl = await generateHennaDesign(
+    const imageResult = await generateHennaDesign(
       designOption.description,
       designOption.bodyPart || 'hands',
       designOption.culturalOrigin || 'traditional',
       designOption.patterns || [],
-      designOption.culturalOrigin || 'traditional'
+      designOption.culturalOrigin || 'traditional',
+      designOption.coverage || options.coverage || '',
+      designOption.customCoverage || options.customCoverage || '',
+      1, // numImages
+      designOption.complexity || 'intricate', // complexityLabel
+      options.bodyPartDetails || {} // bodyPartDetails
     );
 
-    console.log(`✅ Regenerated successfully`);
+    // Normalize to array
+    const imageUrls = Array.isArray(imageResult) ? imageResult : [imageResult];
+
+    console.log(`✅ Regenerated successfully (${imageUrls.length} images)`);
 
     return {
-      imageUrl,
-      provider: 'Nano Banana (Gemini 2.5 Flash Image)', // or whatever was used
+      imageUrl: imageUrls[0],
+      alternativeImages: imageUrls.slice(1),
+      provider: 'DALL-E / Vertex AI',
       regeneratedAt: new Date()
     };
 

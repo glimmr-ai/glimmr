@@ -118,6 +118,39 @@ const authenticate = async (req, res, next) => {
   }
 };
 
+// GET /api/nails/my-designs - Get user's nail design history
+router.get('/my-designs', authenticate, async (req, res) => {
+  try {
+    const designs = await NailDesign.find({ userId: req.userId })
+      .sort({ createdAt: -1 })
+      .select('_id createdAt analysis.nailShape analysis.nailLength analysis.designStyle generatedDesign.primaryImageUrl designOptions.title designOptions.imageUrl designOptions.style')
+      .limit(50);
+
+    res.json({
+      success: true,
+      data: {
+        designs: designs.map(d => ({
+          _id: d._id,
+          createdAt: d.createdAt,
+          nailShape: d.analysis?.nailShape,
+          nailLength: d.analysis?.nailLength,
+          designStyle: d.analysis?.designStyle,
+          primaryImage: d.generatedDesign?.primaryImageUrl || d.designOptions?.[0]?.imageUrl,
+          title: d.designOptions?.[0]?.title || 'Nail Design',
+          style: d.designOptions?.[0]?.style,
+          designCount: d.designOptions?.length || 0
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Get nail designs error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get nail designs'
+    });
+  }
+});
+
 // POST /api/nails/analyze - Upload photos + options + text, return analysis & generated design
 router.post('/analyze', authenticate, upload.fields([
   { name: 'photos', maxCount: 5 },

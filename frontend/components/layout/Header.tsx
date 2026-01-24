@@ -74,11 +74,14 @@ export default function Header() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`text-sm font-bold tracking-wider uppercase transition-colors ${
+                  className={`text-sm font-black tracking-wider uppercase transition-colors ${
                     isActive(link.href)
                       ? 'text-black'
                       : 'text-gray-800 hover:text-black'
                   }`}
+                  style={{
+                    textShadow: '0 1px 2px rgba(0,0,0,0.1)'
+                  }}
                 >
                   {link.label}
                 </Link>
@@ -97,7 +100,7 @@ export default function Header() {
                   <div className="w-8 h-8 bg-primary-100 border border-primary-200 flex items-center justify-center text-primary-700 font-bold text-sm">
                     {userName.charAt(0).toUpperCase()}
                   </div>
-                  <span className="text-sm font-semibold text-neutral-800">{userName}</span>
+                  <span className="text-sm font-black text-neutral-800">{userName}</span>
                 </button>
 
                 {/* Dropdown Menu */}

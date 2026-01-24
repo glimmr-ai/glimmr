@@ -98,6 +98,39 @@ const authenticate = async (req, res, next) => {
   }
 };
 
+// GET /api/henna/my-designs - Get user's henna design history
+router.get('/my-designs', authenticate, async (req, res) => {
+  try {
+    const designs = await HennaDesign.find({ userId: req.userId })
+      .sort({ createdAt: -1 })
+      .select('_id createdAt analysis.bodyPart analysis.complexity analysis.culturalSignificance suggestedDesigns.title suggestedDesigns.imageUrl suggestedDesigns.culturalOrigin generatedDesign.primaryImageUrl')
+      .limit(50);
+
+    res.json({
+      success: true,
+      data: {
+        designs: designs.map(d => ({
+          _id: d._id,
+          createdAt: d.createdAt,
+          bodyPart: d.analysis?.bodyPart,
+          complexity: d.analysis?.complexity,
+          culturalSignificance: d.analysis?.culturalSignificance,
+          primaryImage: d.generatedDesign?.primaryImageUrl || d.suggestedDesigns?.[0]?.imageUrl,
+          title: d.suggestedDesigns?.[0]?.title || 'Henna Design',
+          culturalOrigin: d.suggestedDesigns?.[0]?.culturalOrigin,
+          designCount: d.suggestedDesigns?.length || 0
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Get henna designs error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to get henna designs'
+    });
+  }
+});
+
 // POST /api/henna/analyze - Upload photos + options + text, return analysis & generated design
 router.post('/analyze', authenticate, upload.fields([
   { name: 'photos', maxCount: 5 },
@@ -174,14 +207,16 @@ router.post('/analyze', authenticate, upload.fields([
         maxDesigns: analysis.suggestedDesigns.length, // Generate ALL designs to cover all body parts
         userId: req.userId,
         sessionId,
-        coverage: coverage || '',
-        customCoverage: customCoverage || ''
+        coverage: options?.coverage || coverage || '',
+        customCoverage: options?.customCoverage || customCoverage || '',
+        bodyPartDetails: options?.bodyPartDetails || {}, // Pass granular body part selections
+        userTextDescription: textDescription // Pass original user text for coverage/density keywords
       }
     );
 
     // Step 3: Generate DIY tutorial
     const primaryDesign = generationResults.primaryDesign || analysis.suggestedDesigns[0];
-    const diyTutorial = generateDIYTutorial(primaryDesign, analysis.skinAnalysis);
+    const diyTutorial = await generateDIYTutorial(primaryDesign, analysis.skinAnalysis);
 
     // Step 4: Search for nearby henna artists (if location provided)
     let artists = [];
@@ -227,6 +262,7 @@ router.post('/analyze', authenticate, upload.fields([
       },
       analysis: {
         bodyPart: options?.bodyPart || analysis.bodyPart || 'hands',
+        bodyPartDetails: options?.bodyPartDetails || {}, // Store granular body part selections for regeneration
         designStyles: options?.designStyle || analysis.designStyles || [],
         dominantPatterns: analysis.dominantPatterns || [],
         complexity: options?.complexity || analysis.complexity || 'medium',
@@ -242,26 +278,35 @@ router.post('/analyze', authenticate, upload.fields([
       },
       generatedDesign: {
         primaryImageUrl: generationResults.primaryDesign?.imageUrl || null,
-        alternativeImages: generationResults.alternativeDesigns.map(d => d.imageUrl),
+        // ONLY include alternative images from the PRIMARY design (different views of same body part)
+        // Do NOT mix in images from other designs (which may be different body parts like feet vs hands)
+        alternativeImages: [
+          ...(generationResults.primaryDesign?.alternativeImages || [])
+        ].filter(Boolean),
         description: primaryDesign.description,
         styleNotes: [primaryDesign.reasoning],
         difficultyLevel: primaryDesign.complexity,
         culturalContext: primaryDesign.culturalSignificance
       },
-      suggestedDesigns: analysis.suggestedDesigns.map((design, index) => ({
-        imageUrl: index === 0 ?
-          generationResults.primaryDesign?.imageUrl :
-          generationResults.alternativeDesigns[index - 1]?.imageUrl || null,
-        title: design.title,
-        description: design.description,
-        reasoning: design.reasoning,
-        culturalOrigin: design.culturalOrigin,
-        patterns: design.patterns,
-        complexity: design.complexity,
-        estimatedTime: design.estimatedTime,
-        bestFor: design.bestFor,
-        culturalSignificance: design.culturalSignificance
-      })),
+      suggestedDesigns: analysis.suggestedDesigns.map((design, index) => {
+        const generatedDesign = index === 0
+          ? generationResults.primaryDesign
+          : generationResults.alternativeDesigns[index - 1];
+        return {
+          imageUrl: generatedDesign?.imageUrl || null,
+          alternativeImages: generatedDesign?.alternativeImages || [], // Include this design's own alternative views
+          bodyPart: design.bodyPart || 'hands', // Include body part for proper view labeling
+          title: design.title,
+          description: design.description,
+          reasoning: design.reasoning,
+          culturalOrigin: design.culturalOrigin,
+          patterns: design.patterns,
+          complexity: design.complexity,
+          estimatedTime: design.estimatedTime,
+          bestFor: design.bestFor,
+          culturalSignificance: design.culturalSignificance
+        };
+      }),
       applicationGuide: analysis.applicationGuide || {},
       diyTutorial,
       artistRecommendations: artists.map(artist => ({
@@ -406,20 +451,31 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
       });
     }
 
-    // Regenerate the design
+    // Regenerate the design with body part details for multiple views
     const result = await regenerateHennaDesign(designOption, {
       userId: req.userId,
-      sessionId: hennaDesign.sessionId
+      sessionId: hennaDesign.sessionId,
+      bodyPartDetails: hennaDesign.analysis?.bodyPartDetails || {}
     });
 
-    // Update the design
+    // Update the design with primary image
     hennaDesign.suggestedDesigns[designIndex].imageUrl = result.imageUrl;
+
+    // Update alternativeImages in generatedDesign if we got multiple views
+    if (result.alternativeImages && result.alternativeImages.length > 0) {
+      if (!hennaDesign.generatedDesign) {
+        hennaDesign.generatedDesign = {};
+      }
+      hennaDesign.generatedDesign.alternativeImages = result.alternativeImages;
+    }
+
     await hennaDesign.save();
 
     res.json({
       success: true,
       data: {
         imageUrl: result.imageUrl,
+        alternativeImages: result.alternativeImages || [],
         provider: result.provider
       }
     });

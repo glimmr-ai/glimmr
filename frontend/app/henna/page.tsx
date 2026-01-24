@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PhotoUpload from '@/components/upload/PhotoUpload';
+import { getApiUrl } from '@/lib/api-config';
 
 export default function HennaPage() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export default function HennaPage() {
 
   // Henna-specific options
   const [selectedBodyParts, setSelectedBodyParts] = useState<string[]>([]);
-  const [bodyPartDetails, setBodyPartDetails] = useState<{[key: string]: string}>({});
+  const [bodyPartDetails, setBodyPartDetails] = useState<{[key: string]: string[]}>({});
   const [designStyle, setDesignStyle] = useState<string[]>([]);
   const [occasion, setOccasion] = useState('');
   const [complexity, setComplexity] = useState('');
@@ -28,13 +29,69 @@ export default function HennaPage() {
   const [useLocation, setUseLocation] = useState(false);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number; radius: number } | null>(null);
 
-  // Body part options
+  // Body part options with granular multi-select details
   const bodyPartOptions = [
-    { value: 'hands', label: 'Hands', details: ['Palm', 'Back of hand', 'Fingers only', 'Full hand'] },
-    { value: 'feet', label: 'Feet', details: ['Top of foot', 'Sole', 'Ankle', 'Full foot'] },
-    { value: 'arms', label: 'Arms', details: ['Forearm', 'Full arm', 'Shoulder'] },
-    { value: 'back', label: 'Back', details: ['Upper back', 'Lower back', 'Full back'] },
-    { value: 'other', label: 'Other', details: ['Custom area'] }
+    {
+      value: 'hands',
+      label: 'Hands',
+      multiSelect: true,
+      details: [
+        { value: 'palm', label: 'Palm (front)' },
+        { value: 'back_of_hand', label: 'Back of hand' },
+        { value: 'fingers_only', label: 'Fingers only' },
+        { value: 'half_hand', label: 'Half hand (fingers to mid-palm)' },
+        { value: 'full_hand', label: 'Full hand (palm + back)' }
+      ]
+    },
+    {
+      value: 'arms',
+      label: 'Arms',
+      multiSelect: true,
+      details: [
+        { value: 'wrist_cuff', label: 'Wrist cuff/band only' },
+        { value: 'inner_forearm', label: 'Inner forearm' },
+        { value: 'outer_forearm', label: 'Outer forearm' },
+        { value: 'full_forearm', label: 'Full forearm (inner + outer)' },
+        { value: 'up_to_elbow', label: 'Up to elbow' },
+        { value: 'up_to_shoulder', label: 'Up to shoulder' },
+        { value: 'up_to_blouse_line', label: 'Up to blouse line (bridal full sleeve)' }
+      ]
+    },
+    {
+      value: 'feet',
+      label: 'Feet',
+      multiSelect: true,
+      details: [
+        { value: 'toes_only', label: 'Toes only' },
+        { value: 'top_of_foot', label: 'Top of foot' },
+        { value: 'sole', label: 'Sole (bottom of foot)' },
+        { value: 'ankle_band', label: 'Ankle band' },
+        { value: 'full_foot', label: 'Full foot (top + ankle)' }
+      ]
+    },
+    {
+      value: 'legs',
+      label: 'Legs',
+      multiSelect: true,
+      details: [
+        { value: 'ankle_to_mid_calf', label: 'Ankle to mid-calf' },
+        { value: 'up_to_knee', label: 'Up to knee' },
+        { value: 'front_shin', label: 'Front of shin' },
+        { value: 'back_calf', label: 'Back of calf' },
+        { value: 'full_lower_leg', label: 'Full lower leg (front + back)' }
+      ]
+    },
+    {
+      value: 'back',
+      label: 'Back',
+      multiSelect: true,
+      details: [
+        { value: 'upper_back', label: 'Upper back' },
+        { value: 'lower_back', label: 'Lower back' },
+        { value: 'full_back', label: 'Full back' }
+      ]
+    },
+    { value: 'other', label: 'Other', multiSelect: false, details: [] }
   ];
 
   // Design style options
@@ -81,16 +138,19 @@ export default function HennaPage() {
     'Modern abstract'
   ];
 
-  // Coverage options with descriptions
+  // Coverage density options (how filled the design should be)
   const coverageOptions = [
-    { value: 'fingertips', label: 'Fingertips only', description: 'Delicate patterns on fingertips only' },
-    { value: 'half', label: 'Half hand/foot', description: 'From fingers/toes to mid-palm/mid-foot' },
-    { value: 'full', label: 'Full hand/foot', description: 'Entire hand/foot from tips to wrist/ankle' },
-    { value: 'extended', label: 'Extended (up to elbow/knee)', description: 'Covers entire forearm to elbow or leg to knee' }
+    { value: 'minimal', label: 'Minimal/Sparse', description: 'Light, airy patterns with lots of negative space' },
+    { value: 'moderate', label: 'Moderate', description: 'Balanced mix of design and negative space' },
+    { value: 'dense', label: 'Dense/Full', description: 'Heavily filled patterns with minimal negative space' },
+    { value: 'bridal_full', label: 'Bridal Full Coverage', description: 'Maximum density, every space filled with intricate details (traditional bridal style)' }
   ];
 
   // State for custom coverage
   const [customCoverage, setCustomCoverage] = useState('');
+
+  // State for "Other" body part description
+  const [otherBodyPartDescription, setOtherBodyPartDescription] = useState('');
 
   const handleInspirationPhotosSelected = (photos: File[]) => {
     setInspirationPhotos(photos);
@@ -197,6 +257,7 @@ export default function HennaPage() {
         bodyPart: selectedBodyParts.join(', '), // Join multiple body parts
         bodyParts: selectedBodyParts, // Also send as array for backend
         bodyPartDetails, // Details for each body part
+        otherBodyPartDescription, // Custom body part description when "Other" is selected
         designStyle,
         occasion,
         complexity,
@@ -212,7 +273,7 @@ export default function HennaPage() {
       }
 
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:5000/api/henna/analyze', {
+      const response = await fetch(getApiUrl('henna/analyze'), {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -238,12 +299,20 @@ export default function HennaPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-red-50 to-pink-50">
+    <div className="min-h-screen bg-cover bg-center bg-fixed relative" style={{
+      backgroundImage: 'url(/vanitybg.png)',
+      imageRendering: 'crisp-edges',
+      background: 'url(/vanitybg.png) center center / cover fixed'
+    }}>
       <div className="max-w-4xl mx-auto px-4 pt-28 pb-8">
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">Henna Design Generator</h1>
-          <p className="text-gray-600">
+          <h1 className="text-4xl font-bold text-black mb-2" style={{
+            textShadow: '0 2px 6px rgba(0,0,0,0.15)'
+          }}>Henna Design Generator</h1>
+          <p className="text-lg font-semibold text-black" style={{
+            textShadow: '0 1px 3px rgba(0,0,0,0.1)'
+          }}>
             Get personalized henna designs with AI - from traditional bridal to modern minimalist
           </p>
         </div>
@@ -251,11 +320,13 @@ export default function HennaPage() {
         <form onSubmit={handleSubmit} className="space-y-8">
 
           {/* Inspiration Photos */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Inspiration Photos <span className="text-gray-400">(Optional)</span>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Inspiration Photos <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Upload photos of henna designs you like. Our AI will understand your style preferences.
             </p>
             <PhotoUpload
@@ -271,11 +342,13 @@ export default function HennaPage() {
           </div>
 
           {/* Body Part Photo */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Photo of Body Part <span className="text-gray-400">(Optional but Recommended)</span>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Photo of Body Part <span className="text-black font-bold">(Optional but Recommended)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Upload a photo of your hand/foot/arm to help us predict henna stain color and customize the design to your skin tone.
             </p>
             <PhotoUpload
@@ -291,11 +364,13 @@ export default function HennaPage() {
           </div>
 
           {/* Outfit Photo */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Upload Your Outfit Photo <span className="text-gray-400">(Optional)</span>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Upload Your Outfit Photo <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Planning henna for a wedding or special event? Upload your outfit photo to get designs that match your colors and style!
             </p>
             <PhotoUpload
@@ -311,8 +386,10 @@ export default function HennaPage() {
           </div>
 
           {/* Body Part Selection */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-4">
               Where do you want henna? <span className="text-sm text-gray-500">(select all that apply)</span>
             </h2>
             <div className="grid grid-cols-2 gap-3">
@@ -338,35 +415,71 @@ export default function HennaPage() {
                   Selected: {selectedBodyParts.map(bp => bodyPartOptions.find(p => p.value === bp)?.label).join(', ')}
                 </p>
 
-                {/* Show detail options for each selected body part */}
+                {/* Show text input for "Other" body part */}
+                {selectedBodyParts.includes('other') && (
+                  <div className="bg-orange-50 rounded-lg p-4">
+                    <label className="block text-sm font-medium text-orange-900 mb-2">
+                      Describe where you want henna:
+                    </label>
+                    <input
+                      type="text"
+                      value={otherBodyPartDescription}
+                      onChange={(e) => setOtherBodyPartDescription(e.target.value)}
+                      placeholder="E.g., shoulder, neck, belly, thigh..."
+                      className="w-full px-4 py-2 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm"
+                      disabled={isAnalyzing}
+                    />
+                  </div>
+                )}
+
+                {/* Show detail options for each selected body part - multi-select checkboxes */}
                 {selectedBodyParts.map(selectedPart => {
                   const partOption = bodyPartOptions.find(p => p.value === selectedPart);
-                  if (!partOption || partOption.details.length === 0) return null;
+                  if (!partOption || partOption.details.length === 0 || selectedPart === 'other') return null;
+
+                  const handleDetailToggle = (detailValue: string) => {
+                    setBodyPartDetails(prev => {
+                      const currentDetails = prev[selectedPart] || [];
+                      if (currentDetails.includes(detailValue)) {
+                        return {
+                          ...prev,
+                          [selectedPart]: currentDetails.filter(d => d !== detailValue)
+                        };
+                      } else {
+                        return {
+                          ...prev,
+                          [selectedPart]: [...currentDetails, detailValue]
+                        };
+                      }
+                    });
+                  };
 
                   return (
                     <div key={selectedPart} className="bg-orange-50 rounded-lg p-4">
                       <p className="text-sm font-medium text-orange-900 mb-2">
-                        {partOption.label} - Specific area (optional):
+                        {partOption.label} - Select specific areas (choose all that apply):
                       </p>
                       <div className="grid grid-cols-2 gap-2">
                         {partOption.details.map(detail => (
-                          <label key={detail} className="flex items-center space-x-2 cursor-pointer">
+                          <label key={detail.value} className="flex items-center space-x-2 cursor-pointer hover:bg-orange-100 p-1 rounded">
                             <input
-                              type="radio"
-                              name={`detail-${selectedPart}`}
-                              value={detail}
-                              checked={bodyPartDetails[selectedPart] === detail}
-                              onChange={(e) => setBodyPartDetails(prev => ({
-                                ...prev,
-                                [selectedPart]: e.target.value
-                              }))}
-                              className="w-3 h-3 text-orange-600"
+                              type="checkbox"
+                              checked={(bodyPartDetails[selectedPart] || []).includes(detail.value)}
+                              onChange={() => handleDetailToggle(detail.value)}
+                              className="w-4 h-4 text-orange-600 rounded"
                               disabled={isAnalyzing}
                             />
-                            <span className="text-sm text-gray-700">{detail}</span>
+                            <span className="text-sm text-gray-700">{detail.label}</span>
                           </label>
                         ))}
                       </div>
+                      {(bodyPartDetails[selectedPart] || []).length > 0 && (
+                        <p className="mt-2 text-xs text-orange-700">
+                          Selected: {(bodyPartDetails[selectedPart] || []).map(v =>
+                            partOption.details.find(d => d.value === v)?.label
+                          ).filter(Boolean).join(', ')}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -375,8 +488,10 @@ export default function HennaPage() {
           </div>
 
           {/* Design Style */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">Design Style (select all that apply)</h2>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-4">Design Style (select all that apply)</h2>
             <div className="grid grid-cols-2 gap-3">
               {designStyles.map(style => (
                 <button
@@ -397,8 +512,10 @@ export default function HennaPage() {
           </div>
 
           {/* Occasion */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">Occasion</h2>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-4">Occasion</h2>
             <select
               value={occasion}
               onChange={(e) => setOccasion(e.target.value)}
@@ -413,8 +530,10 @@ export default function HennaPage() {
           </div>
 
           {/* Complexity Level */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">Complexity Level</h2>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-4">Complexity Level</h2>
             <div className="space-y-3">
               {complexityLevels.map(level => (
                 <label key={level.value} className="flex items-start space-x-3 cursor-pointer p-3 rounded-lg hover:bg-gray-50">
@@ -437,8 +556,10 @@ export default function HennaPage() {
           </div>
 
           {/* Pattern Preferences */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">Pattern Preferences (select all that apply)</h2>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-4">Pattern Preferences (select all that apply)</h2>
             <div className="grid grid-cols-2 gap-3">
               {patternOptions.map(pattern => (
                 <button
@@ -459,9 +580,11 @@ export default function HennaPage() {
           </div>
 
           {/* Coverage */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">Coverage</h2>
-            <p className="text-sm text-gray-500 mb-4">
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-2">Coverage</h2>
+            <p className="text-sm text-black font-semibold mb-4">
               Choose how much area you want covered with henna
             </p>
             <div className="space-y-2">
@@ -501,11 +624,13 @@ export default function HennaPage() {
           </div>
 
           {/* Location - OPTIONAL */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-              Find Nearby Henna Artists <span className="text-gray-400">(Optional)</span>
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-2">
+              Find Nearby Henna Artists <span className="text-black font-bold">(Optional)</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Get recommendations for henna artists and mehndi specialists near you
             </p>
             {!useLocation ? (
@@ -532,11 +657,13 @@ export default function HennaPage() {
           </div>
 
           {/* Text Description */}
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+          }}>
+            <h2 className="text-2xl font-bold text-black mb-2">
               Describe What You Want <span className="text-red-500">*</span>
             </h2>
-            <p className="text-gray-600 mb-4">
+            <p className="text-black font-semibold mb-4">
               Tell us about your vision! Examples: "I want traditional bridal henna with peacock motifs" or "Simple modern geometric patterns for everyday wear"
             </p>
             <textarea
@@ -560,10 +687,15 @@ export default function HennaPage() {
           <button
             type="submit"
             disabled={isAnalyzing}
-            className="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold py-4 px-6 rounded-xl hover:from-orange-600 hover:to-red-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg"
+            className="w-full py-4 font-bold text-xl rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] hover:-translate-y-1 shadow-lg"
+            style={{
+              background: 'linear-gradient(to right, #be185d, #7e22ce)',
+              color: '#ffffff',
+              opacity: 1
+            }}
           >
             {isAnalyzing ? (
-              <span className="flex items-center justify-center">
+              <span className="flex items-center justify-center gap-2" style={{ color: '#ffffff' }}>
                 <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -571,7 +703,7 @@ export default function HennaPage() {
                 Generating your personalized henna designs...
               </span>
             ) : (
-              'Generate Henna Designs'
+              <span style={{ color: '#ffffff' }}>🎨 Generate Henna Designs</span>
             )}
           </button>
         </form>

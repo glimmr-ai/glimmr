@@ -1,27 +1,38 @@
-//Nail art and henna, making progress, trying again
-import Replicate from 'replicate';
+// Nail art and henna, making progress, trying again
 import OpenAI from 'openai';
 import { GoogleGenAI } from '@google/genai';
-import { getRedisClient } from '../config/redis.js';
+import Replicate from 'replicate';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { fileURLToPath } from 'url';
 
-const replicate = new Replicate({
-  auth: process.env.REPLICATE_API_TOKEN,
-});
+// Get __dirname equivalent in ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+// Navigate from /services to /backend root
+const backendRoot = path.dirname(__dirname);
 
+// Use separate DALL-E key (Glimmr) for image generation, fallback to regular OpenAI key
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
+  apiKey: process.env.OPENAI_DALLE_API_KEY || process.env.OPENAI_API_KEY,
 });
 
-// Initialize Google Gen AI client for Gemini 3 Pro Image
+// Initialize Google Gen AI client for Vertex (Gemini 2.5 Flash Image)
 let geminiClient = null;
 if (process.env.GOOGLE_CLOUD_PROJECT_ID && process.env.GOOGLE_APPLICATION_CREDENTIALS) {
   geminiClient = new GoogleGenAI({
     vertexai: true,
     project: process.env.GOOGLE_CLOUD_PROJECT_ID,
-    location: 'us-central1'
+    location: 'us-central1',
+  });
+}
+
+// Initialize Replicate client for Flux 1.1 Pro
+let replicateClient = null;
+if (process.env.REPLICATE_API_TOKEN) {
+  replicateClient = new Replicate({
+    auth: process.env.REPLICATE_API_TOKEN,
   });
 }
 
@@ -30,26 +41,23 @@ if (process.env.GOOGLE_CLOUD_PROJECT_ID && process.env.GOOGLE_APPLICATION_CREDEN
  */
 function saveBase64Image(base64Data) {
   try {
-    // Extract base64 string (remove data:image/png;base64, prefix if present)
-    const matches = base64Data.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/);
+    const matches = base64Data.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
     const base64String = matches ? matches[2] : base64Data;
     const imageType = matches ? matches[1] : 'png';
 
-    // Create uploads directory if it doesn't exist
-    const uploadsDir = path.join(process.cwd(), 'uploads', 'generated');
+    // Use absolute path from backend root directory
+    const uploadsDir = path.join(backendRoot, 'uploads', 'generated');
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
 
-    // Generate unique filename
     const filename = `imagen-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${imageType}`;
     const filepath = path.join(uploadsDir, filename);
 
-    // Convert base64 to buffer and save
     const buffer = Buffer.from(base64String, 'base64');
     fs.writeFileSync(filepath, buffer);
+    console.log('✅ Saved generated image to:', filepath);
 
-    // Return full URL (backend serves uploads as static files)
     const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
     return `${backendUrl}/uploads/generated/${filename}`;
   } catch (error) {
@@ -58,105 +66,292 @@ function saveBase64Image(base64Data) {
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/*                           RELIABLE QUEUE + RETRIES                          */
+/* -------------------------------------------------------------------------- */
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Serialize image calls inside this Node process so burst requests don't insta-429.
+const _queues = {
+  openai: Promise.resolve(),
+  vertex: Promise.resolve(),
+  flux: Promise.resolve(),
+};
+
+function runQueued(provider, fn) {
+  const prev = _queues[provider] || Promise.resolve();
+  const run = prev.then(fn, fn);
+  _queues[provider] = run.catch(() => {});
+  return run;
+}
+
+function isRetryable(err) {
+  const msg = (err?.message || '').toLowerCase();
+  const code = err?.status || err?.code;
+
+  // OpenAI/Vertex common retry cases
+  const looks429 = msg.includes('429') || msg.includes('rate limit') || msg.includes('resource exhausted');
+  const looks5xx =
+    msg.includes('internal') ||
+    msg.includes('unavailable') ||
+    msg.includes('timeout') ||
+    msg.includes('temporarily') ||
+    msg.includes('try again');
+
+  return code === 429 || code === 408 || (code >= 500 && code <= 599) || looks429 || looks5xx;
+}
+
+async function withRetries(label, fn, { maxAttempts = 4, baseDelayMs = 900 } = {}) {
+  let attempt = 0;
+  let lastErr = null;
+
+  while (attempt < maxAttempts) {
+    attempt += 1;
+    try {
+      return await fn(attempt, maxAttempts);
+    } catch (e) {
+      lastErr = e;
+      if (!isRetryable(e) || attempt >= maxAttempts) break;
+
+      const backoff = baseDelayMs * Math.pow(2, attempt - 1);
+      const jitter = Math.floor(Math.random() * 250);
+      const waitMs = backoff + jitter;
+
+      console.log(`   ⚠️  ${label} retry ${attempt}/${maxAttempts} in ${waitMs}ms... (${e?.message || e})`);
+      await sleep(waitMs);
+    }
+  }
+
+  throw lastErr;
+}
+
+async function generateWithDalleQueued(prompt, { size = '1024x1024', quality = 'hd', style } = {}) {
+  const dalleKey = process.env.OPENAI_DALLE_API_KEY || process.env.OPENAI_API_KEY;
+  if (!dalleKey || dalleKey === 'your-openai-api-key') {
+    throw new Error('OpenAI DALL-E API key not configured (set OPENAI_DALLE_API_KEY or OPENAI_API_KEY)');
+  }
+
+  return runQueued('openai', async () => {
+    // tiny pacing so 4 sequential images doesn't hammer the API
+    await sleep(250);
+
+    return withRetries('DALL·E', async (attempt, maxAttempts) => {
+      console.log(`   🎨 Using DALL-E 3 (attempt ${attempt}/${maxAttempts})`);
+      const response = await openai.images.generate({
+        model: 'dall-e-3',
+        prompt,
+        n: 1, // dall-e-3 is effectively 1-at-a-time; we loop to get 4 reliably
+        size,
+        quality,
+        ...(style ? { style } : {}),
+      });
+
+      const url = response?.data?.[0]?.url;
+      if (!url) throw new Error('DALL·E returned no image URL');
+      return url;
+    });
+  });
+}
+
 /**
  * Generate image using Google Nano Banana (Gemini 2.5 Flash Image)
- * STABLE production-ready model for image generation
- * Features: Character consistency, conversational editing, multi-image fusion
+ * Production model for image generation (Vertex AI)
  */
 async function generateWithNanoBananaPro(prompt) {
   if (!geminiClient) {
     throw new Error('Vertex AI not configured. Set GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS');
   }
 
-  try {
-    console.log('   🎯 Using Gemini 2.5 Flash Image (Nano Banana 🍌)');
+  return runQueued('vertex', async () => {
+    // pacing between queued calls so “4 images ASAP” still respects quotas
+    await sleep(900);
 
-    // -------------------- VERTEX DEBUG LOGGING (ADDED) --------------------
-    const dbgProject = process.env.GOOGLE_CLOUD_PROJECT_ID || '(missing GOOGLE_CLOUD_PROJECT_ID)';
-    const dbgCreds = process.env.GOOGLE_APPLICATION_CREDENTIALS
-      ? `set (${process.env.GOOGLE_APPLICATION_CREDENTIALS})`
-      : '(missing GOOGLE_APPLICATION_CREDENTIALS)';
-    const dbgLocation = 'us-central1';
-    const dbgModel = 'gemini-2.5-flash-image';
+    return withRetries('Nano Banana', async (attempt, maxAttempts) => {
+      console.log('   🎯 Using Gemini 2.5 Flash Image (Nano Banana 🍌)');
 
-    console.log('   🔎 Vertex AI debug:');
-    console.log('      projectId:', dbgProject);
-    console.log('      location:', dbgLocation);
-    console.log('      model:', dbgModel);
-    console.log('      credentials:', dbgCreds);
-    // ---------------------------------------------------------------------
+      const dbgProject = process.env.GOOGLE_CLOUD_PROJECT_ID || '(missing GOOGLE_CLOUD_PROJECT_ID)';
+      const dbgCreds = process.env.GOOGLE_APPLICATION_CREDENTIALS
+        ? `set (${process.env.GOOGLE_APPLICATION_CREDENTIALS})`
+        : '(missing GOOGLE_APPLICATION_CREDENTIALS)';
+      const dbgLocation = 'us-central1';
+      const dbgModel = 'gemini-2.5-flash-image';
 
-    // Generate image using Gemini 2.5 Flash Image model (the STABLE version of Nano Banana)
-    const response = await geminiClient.models.generateContent({
-      model: dbgModel,
-      contents: prompt,
-      config: {
-        responseModalities: ['TEXT', 'IMAGE'], // Must include both
-        imageConfig: {
-          aspectRatio: '16:9', // Wider format for better display
-          // Note: imageSize is not a parameter for this model
-        }
-      }
-    });
+      console.log('   🔎 Vertex AI debug:');
+      console.log('      projectId:', dbgProject);
+      console.log('      location:', dbgLocation);
+      console.log('      model:', dbgModel);
+      console.log('      credentials:', dbgCreds);
+      console.log('      attempt:', attempt, '/', maxAttempts);
 
-    // -------------------- VERTEX DEBUG LOGGING (ADDED) --------------------
-    const candidateCount = response?.candidates?.length ?? 0;
-    console.log('   🔎 Vertex AI response debug:');
-    console.log('      candidates:', candidateCount);
+      const response = await geminiClient.models.generateContent({
+        model: dbgModel,
+        contents: prompt,
+        config: {
+          responseModalities: ['TEXT', 'IMAGE'],
+          imageConfig: {
+            aspectRatio: '16:9',
+          },
+        },
+      });
 
-    // Log IDs/metadata if the SDK provides them (may be undefined depending on version)
-    if (response?.responseId) console.log('      responseId:', response.responseId);
-    if (response?.requestId) console.log('      requestId:', response.requestId);
-    if (response?.usageMetadata) console.log('      usageMetadata:', response.usageMetadata);
+      const candidateCount = response?.candidates?.length ?? 0;
+      console.log('   🔎 Vertex AI response debug:');
+      console.log('      candidates:', candidateCount);
+      if (response?.responseId) console.log('      responseId:', response.responseId);
+      if (response?.requestId) console.log('      requestId:', response.requestId);
+      if (response?.usageMetadata) console.log('      usageMetadata:', response.usageMetadata);
 
-    // Confirm whether an IMAGE part exists (without dumping base64)
-    let hasImagePart = false;
-    if (candidateCount > 0) {
+      if (!response?.candidates?.length) throw new Error('No candidates returned from Gemini 2.5 Flash Image');
+
       const parts = response?.candidates?.[0]?.content?.parts || [];
-      hasImagePart = parts.some(p => p?.inlineData?.data);
-    }
-    console.log('      hasImagePart:', hasImagePart);
-    // ---------------------------------------------------------------------
+      const imgPart = parts.find((p) => p?.inlineData?.data);
+      console.log('      hasImagePart:', Boolean(imgPart?.inlineData?.data));
 
-    // Extract image from response
-    if (!response.candidates || response.candidates.length === 0) {
-      throw new Error('No candidates returned from Gemini 2.5 Flash Image');
-    }
+      if (!imgPart?.inlineData?.data) throw new Error('No image data found in Gemini 2.5 Flash Image response');
 
-    const candidate = response.candidates[0];
-    if (!candidate.content || !candidate.content.parts) {
-      throw new Error('No content parts in response');
-    }
-
-    // Find the image part in the response
-    for (const part of candidate.content.parts) {
-      if (part.inlineData && part.inlineData.data) {
-        // Save base64 image to file
-        const mimeType = part.inlineData.mimeType || 'image/png';
-        const base64Data = `data:${mimeType};base64,${part.inlineData.data}`;
-        const fileUrl = saveBase64Image(base64Data);
-        console.log('   📁 Saved Nano Banana Pro image to:', fileUrl);
-        return fileUrl;
-      }
-    }
-
-    throw new Error('No image data found in Gemini 2.5 Flash Image response');
-
-  } catch (error) {
-    throw new Error(`Nano Banana Pro failed: ${error.message}`);
-  }
+      const mimeType = imgPart.inlineData.mimeType || 'image/png';
+      const base64Data = `data:${mimeType};base64,${imgPart.inlineData.data}`;
+      const fileUrl = saveBase64Image(base64Data);
+      console.log('   📁 Saved Nano Banana Pro image to:', fileUrl);
+      return fileUrl;
+    });
+  });
 }
 
-export async function generateNailArt(prompt, style = "realistic", colors = [], skinAnalysis = null) {
+/**
+ * Generate image using Flux 1.1 Pro via Replicate
+ * Best prompt adherence for specific poses and compositions
+ */
+async function generateWithFluxPro(prompt, { aspectRatio = '16:9', outputFormat = 'webp' } = {}) {
+  if (!replicateClient) {
+    throw new Error('Replicate not configured. Set REPLICATE_API_TOKEN');
+  }
+
+  return runQueued('flux', async () => {
+    // pacing between queued calls
+    await sleep(500);
+
+    return withRetries('Flux 1.1 Pro', async (attempt, maxAttempts) => {
+      console.log(`   🌊 Using Flux 1.1 Pro via Replicate (attempt ${attempt}/${maxAttempts})`);
+
+      const output = await replicateClient.run(
+        'black-forest-labs/flux-1.1-pro',
+        {
+          input: {
+            prompt: prompt,
+            aspect_ratio: aspectRatio,
+            output_format: outputFormat,
+            output_quality: 90,
+            safety_tolerance: 2, // 1-5, higher is more permissive
+            prompt_upsampling: true, // Enhances prompt for better results
+          }
+        }
+      );
+
+      // Flux returns a URL directly (or array of URLs)
+      const imageUrl = Array.isArray(output) ? output[0] : output;
+
+      if (!imageUrl) {
+        throw new Error('No image URL returned from Flux 1.1 Pro');
+      }
+
+      console.log(`   ✅ Flux 1.1 Pro generated image: ${imageUrl.substring(0, 60)}...`);
+
+      // Download the image and save locally (Replicate URLs expire)
+      try {
+        const response = await fetch(imageUrl);
+        if (!response.ok) throw new Error(`Failed to download Flux image: ${response.status}`);
+
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const base64 = buffer.toString('base64');
+        const mimeType = outputFormat === 'webp' ? 'image/webp' : 'image/png';
+        const base64Data = `data:${mimeType};base64,${base64}`;
+
+        const localUrl = saveBase64Image(base64Data);
+        console.log('   📁 Saved Flux 1.1 Pro image locally:', localUrl);
+        return localUrl;
+      } catch (downloadErr) {
+        console.log('   ⚠️ Could not save locally, returning Replicate URL (may expire):', downloadErr.message);
+        return imageUrl;
+      }
+    });
+  });
+}
+
+async function generateBatch({
+  prompt,
+  count = 4,
+  prefer = ['dalle', 'vertex'], // order of attempts per image (DALL-E first, Vertex fallback)
+  dalleOpts = {},
+}) {
+  const urls = [];
+
+  console.log(`🖼️  generateBatch: generating ${count} image(s), provider preference: ${prefer.join(' → ')}`);
+
+  for (let i = 0; i < count; i++) {
+    let lastErr = null;
+    console.log(`   📷 Image ${i + 1}/${count}: trying providers in order...`);
+
+    for (const provider of prefer) {
+      try {
+        console.log(`   🔄 Attempting provider: ${provider}`);
+        if (provider === 'dalle') {
+          const url = await generateWithDalleQueued(prompt, dalleOpts);
+          console.log(`   ✅ DALL-E succeeded for image ${i + 1}/${count}`);
+          urls.push(url);
+          lastErr = null;
+          break;
+        }
+
+        if (provider === 'vertex') {
+          const url = await generateWithNanoBananaPro(prompt);
+          console.log(`   ✅ Gemini/Vertex succeeded for image ${i + 1}/${count}`);
+          urls.push(url);
+          lastErr = null;
+          break;
+        }
+
+        if (provider === 'flux') {
+          const url = await generateWithFluxPro(prompt);
+          console.log(`   ✅ Flux 1.1 Pro succeeded for image ${i + 1}/${count}`);
+          urls.push(url);
+          lastErr = null;
+          break;
+        }
+      } catch (e) {
+        lastErr = e;
+        console.log(`   ⚠️  Provider ${provider} failed for image ${i + 1}/${count}:`, e?.message || e);
+      }
+    }
+
+    if (lastErr) {
+      throw new Error(`All providers failed for image ${i + 1}/${count}: ${lastErr?.message || lastErr}`);
+    }
+  }
+
+  return urls;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  NAIL ART                                  */
+/* -------------------------------------------------------------------------- */
+
+export async function generateNailArt(
+  prompt,
+  style = 'realistic',
+  colors = [],
+  skinAnalysis = null,
+  numImages = 1
+) {
   console.log('🎨 Generating nail art:', prompt);
 
-  // Determine nail bed color based on skin tone analysis
-  let nailBedColor = 'natural beige'; // default
+  let nailBedColor = 'natural beige';
   if (skinAnalysis && skinAnalysis.skinTone) {
     const skinTone = skinAnalysis.skinTone.toLowerCase();
     const undertones = skinAnalysis.undertones?.toLowerCase() || '';
 
-    // Map skin tone to nail bed color for fake nails
     if (skinTone.includes('fair') || skinTone.includes('light')) {
       nailBedColor = undertones.includes('cool') ? 'pale pink' : 'light peachy beige';
     } else if (skinTone.includes('medium') || skinTone.includes('tan')) {
@@ -168,270 +363,384 @@ export async function generateNailArt(prompt, style = "realistic", colors = [], 
     console.log(`   Matching nail bed color to skin tone: ${skinTone} (${undertones}) → ${nailBedColor}`);
   }
 
-  // Use fake press-on nails / nail tips display - no real hands
-  // This shows 5 artificial nail tips arranged in a row, like you'd see in a nail salon display wheel
-  const enhancedPrompt = `Product photography: five individual detached press-on nail tips laid flat on pure white background. Each nail tip is a separate piece (like in nail salon sample displays or nail tip packaging). Almond shape, medium length artificial nails. The exposed nail bed area on each tip is ${nailBedColor} colored. Design on each nail: ${prompt}. ${colors.length > 0 ? `Colors: ${colors.slice(0, 3).join(', ')}.` : ''} The five nail tips are arranged in a neat horizontal row, completely separated from each other, lying flat on white surface. Product shot style - similar to press-on nail packaging or nail tip display wheels. Glossy professional finish. IMPORTANT: Show ONLY the five nail tips themselves as standalone objects - absolutely no hands, no fingers, no skin, no person. Just five individual nail tip pieces on white background.`;
+  const enhancedPrompt = `luxury nail art design, almond-shaped nails, ${
+    colors.length > 0 ? `${colors.slice(0, 4).join(' and ')} color palette` : 'elegant color palette'
+  }, ${prompt}, elegant motifs on nails, rhinestones and crystal embellishments, high-end salon nail art, designed for ${nailBedColor} skin tone, clean nail focus, no hands holding objects, soft neutral background, sharp focus on nails, beautiful, polished, professional finish`;
 
-  let lastError = null;
+  // "4 images ASAP but reliable" => call generateBatch with queue+retries
+  // Prefer Gemini (Vertex) first for better quality, DALL-E as fallback
+  const urls = await generateBatch({
+    prompt: enhancedPrompt,
+    count: Math.max(1, Number(numImages) || 1),
+    prefer: ['flux', 'vertex', 'dalle'],
+    dalleOpts: { size: '1024x1024', quality: 'hd' },
+  });
 
-  // Try DALL-E first (highest quality for hands)
-  if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY !== 'your-openai-api-key') {
-    try {
-      console.log('   Attempting DALL-E 3 generation...');
-      const response = await openai.images.generate({
-        model: "dall-e-3",
-        prompt: enhancedPrompt,
-        n: 1,
-        size: "1024x1024",
-        quality: "hd"
-      });
-
-      console.log('   ✅ DALL-E 3 generation successful!');
-      return response.data[0].url;
-    } catch (dalleError) {
-      console.log('   ⚠️  DALL-E failed:', dalleError.message);
-      lastError = dalleError;
-    }
-  } else {
-    console.log('   ⚠️  OpenAI API key not configured, skipping DALL-E');
-  }
-
-  // Try Google Nano Banana (Gemini 2.5 Flash Image - STABLE, production-ready)
-  if (geminiClient && process.env.GOOGLE_CLOUD_PROJECT_ID) {
-    try {
-      console.log('   Attempting Google Nano Banana 🍌 (Gemini 2.5 Flash Image) generation...');
-      const imageUrl = await generateWithNanoBananaPro(enhancedPrompt);
-      console.log('   ✅ Google Nano Banana generation successful!');
-      return imageUrl;
-    } catch (nanoBananaError) {
-      console.log('   ⚠️  Nano Banana failed:', nanoBananaError.message);
-      lastError = nanoBananaError;
-    }
-  } else {
-    console.log('   ⚠️  Vertex AI not configured, skipping Nano Banana (need GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS)');
-  }
-
-  // Fallback to Stable Diffusion via Replicate
-  if (process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_API_TOKEN !== 'r8_YOUR_TOKEN_HERE') {
-    try {
-      console.log('   Attempting Stable Diffusion generation...');
-      const output = await replicate.run(
-        "stability-ai/stable-diffusion:ac732df83cea7fff18b8472768c88ad041fa750ff7682a21affe81863cbe77e4",
-        {
-          input: {
-            prompt: enhancedPrompt,
-            negative_prompt: "real hands, human hands, fingers, skin, person, body parts, attached nails, hands holding nails, natural nails on fingers, blurry, low quality, distorted, ugly, deformed, cartoon, anime, painting, drawing, illustration, oversaturated, unrealistic lighting",
-            width: 512,
-            height: 512,
-            num_inference_steps: 50,
-            guidance_scale: 7.5,
-            scheduler: "DPMSolverMultistep"
-          }
-        }
-      );
-
-      console.log('   ✅ Stable Diffusion generation successful!');
-      return Array.isArray(output) ? output[0] : output;
-    } catch (replicateError) {
-      console.log('   ⚠️  Stable Diffusion failed:', replicateError.message);
-      lastError = replicateError;
-    }
-  } else {
-    console.log('   ⚠️  Replicate API token not configured, skipping Stable Diffusion');
-  }
-
-  // If we get here, all methods failed
-  const errorMsg = lastError
-    ? `Image generation failed: ${lastError.message}`
-    : 'No image generation service is configured. Please set OPENAI_API_KEY or REPLICATE_API_TOKEN.';
-
-  console.error('❌', errorMsg);
-  throw new Error(errorMsg);
+  return urls.length === 1 ? urls[0] : urls;
 }
 
-export async function generateHennaDesign(prompt, bodyPart, style, patterns = [], cultural = 'traditional', coverage = '', customCoverage = '') {
-  console.log('🎨 Generating henna design:', { bodyPart, style, cultural, coverage });
+/* -------------------------------------------------------------------------- */
+/*                                  HENNA                                     */
+/* -------------------------------------------------------------------------- */
 
-  // Detect body part side from prompt (front/palm vs back)
-  const promptLower = prompt.toLowerCase();
-  const bodyPartLower = bodyPart.toLowerCase();
-  let bodySide = '';
+function normalizeToArray(v) {
+  if (!v) return [];
+  return Array.isArray(v) ? v : [v];
+}
 
-  // Detect if prompt mentions wedding scene with bride and groom
-  const isWeddingScene = promptLower.includes('wedding scene') || promptLower.includes('bride and groom') || promptLower.includes('tamil brahmin wedding');
+/**
+ * Coverage intent rules (IMPORTANT, to match your UI expectations):
+ * - "Full hand/foot" means BOTH sides when applicable:
+ *    - Hands: palm + back of hand (front & back)
+ *    - Feet: TOP of feet + ankle banding (NOT soles unless user explicitly asks for soles)
+ * - "Extended (up to elbow/knee)" means:
+ *    - Arms: palms+backs + BOTH sides of forearm up to elbow AND optionally just above elbow/blouse line when "bridal/full coverage"
+ *    - Legs: TOP of feet + BOTH sides of lower leg/shin/calf up to knee
+ */
+function buildHennaShotPrompts({
+  userPrompt,
+  bodyParts,
+  bodyPartDetails = {},
+  styles,
+  patterns,
+  cultural,
+  coverage,
+  customCoverage,
+  complexityLabel,
+}) {
+  console.log('   🖌️ buildHennaShotPrompts called with:');
+  console.log(`      userPrompt: "${(userPrompt || '').substring(0, 100)}..."`);
+  console.log(`      coverage: "${coverage}"`);
+  console.log(`      customCoverage: "${customCoverage}"`);
+  console.log(`      bodyParts: ${JSON.stringify(bodyParts)}`);
+  console.log(`      bodyPartDetails: ${JSON.stringify(bodyPartDetails)}`);
 
-  // Check if prompt mentions back or front
-  const isBack = promptLower.includes('back') || promptLower.includes('back side');
-  const isFront = promptLower.includes('palm') || promptLower.includes('palm side') || promptLower.includes('front');
+  const promptLower = (userPrompt || '').toLowerCase();
+  const customCoverageLower = (customCoverage || '').toLowerCase();
+  const coverageLower = (coverage || '').toLowerCase();
 
-  if (bodyPartLower.includes('hand')) {
-    if (isBack) {
-      bodySide = 'BACK of the hand (dorsal side, showing knuckles and top of hand)';
-    } else if (isFront || !isBack) {
-      // Default to palm for hands if not specified
-      bodySide = 'PALM of the hand (inner side, showing fingers and palm surface)';
-    }
-  } else if (bodyPartLower.includes('leg') || bodyPartLower.includes('thigh') || bodyPartLower.includes('calf')) {
-    if (isBack) {
-      bodySide = 'BACK of the leg (posterior side, showing calf muscles)';
-    } else if (isFront) {
-      bodySide = 'FRONT of the leg (anterior side, showing shin and thigh)';
-    }
-  } else if (bodyPartLower.includes('foot') || bodyPartLower.includes('feet')) {
-    if (isBack) {
-      bodySide = 'TOP of the foot (dorsal side, showing ankle and foot surface)';
-    } else {
-      bodySide = 'SOLE of the foot (bottom side, showing arch and toes)';
-    }
-  } else if (bodyPartLower.includes('arm')) {
-    if (isBack) {
-      bodySide = 'BACK of the arm (posterior side, showing triceps)';
-    } else if (isFront) {
-      bodySide = 'FRONT of the arm (anterior side, showing biceps and inner arm)';
-    }
-  }
+  // Detect dense/full coverage keywords from user's text or custom coverage
+  const wantsDenseCoverage =
+    promptLower.includes('no gap') ||
+    promptLower.includes('no gaps') ||
+    promptLower.includes('full coverage') ||
+    promptLower.includes('dense') ||
+    promptLower.includes('bridal') ||
+    promptLower.includes('heavy') ||
+    promptLower.includes('intricate') ||
+    promptLower.includes('filled') ||
+    promptLower.includes('complete coverage') ||
+    customCoverageLower.includes('no gap') ||
+    customCoverageLower.includes('no gaps') ||
+    customCoverageLower.includes('dense') ||
+    customCoverageLower.includes('full') ||
+    coverageLower === 'dense' ||
+    coverageLower === 'bridal_full';
 
-  // Build coverage description based on user selection or custom input
-  let coverageDescription = '';
-  if (customCoverage && customCoverage.trim()) {
-    coverageDescription = `Coverage style: ${customCoverage}`;
+  // Flatten bodyPartDetails into a searchable string
+  const allDetailsFlat = Object.values(bodyPartDetails || {}).flat().join(' ').toLowerCase();
+
+  const wantsWeddingScene =
+    promptLower.includes('tamil brahmin wedding') ||
+    promptLower.includes('tamil brahmin') ||
+    promptLower.includes('wedding scene') ||
+    promptLower.includes('bride and groom');
+
+  const wantsSoles =
+    promptLower.includes('sole') ||
+    promptLower.includes('soles') ||
+    promptLower.includes('bottom of foot') ||
+    allDetailsFlat.includes('sole');
+
+  const wantsBackOfHand =
+    promptLower.includes('back of hand') ||
+    promptLower.includes('back of hands') ||
+    allDetailsFlat.includes('back_of_hand') ||
+    allDetailsFlat.includes('full_hand');
+
+  const wantsPalm =
+    promptLower.includes('palm') ||
+    allDetailsFlat.includes('palm') ||
+    allDetailsFlat.includes('full_hand');
+
+  const wantsKnee =
+    promptLower.includes('knee') ||
+    customCoverageLower.includes('knee') ||
+    coverageLower.includes('knee') ||
+    allDetailsFlat.includes('up_to_knee');
+
+  const wantsBlouseLine =
+    promptLower.includes('blouse') ||
+    promptLower.includes('sleeve') ||
+    customCoverageLower.includes('blouse') ||
+    customCoverageLower.includes('sleeve') ||
+    allDetailsFlat.includes('up_to_blouse_line') ||
+    allDetailsFlat.includes('up_to_shoulder');
+
+  const wantsShoulder =
+    promptLower.includes('shoulder') ||
+    allDetailsFlat.includes('up_to_shoulder');
+
+  const isBridalHeavy =
+    (complexityLabel || '').toLowerCase().includes('full') ||
+    (complexityLabel || '').toLowerCase().includes('bridal') ||
+    coverageLower.includes('bridal') ||
+    (styles || []).some((s) => String(s).toLowerCase().includes('bridal'));
+
+  const styleText = styles.length ? styles.join(', ') : '';
+  const patternText = patterns.length ? patterns.join(', ') : '';
+
+  // Build coverage/density instruction - this is CRITICAL for the AI to understand
+  let densityInstruction = '';
+
+  // If user explicitly requested dense/no-gap coverage in their text, prioritize that
+  console.log(`      wantsDenseCoverage: ${wantsDenseCoverage}`);
+  if (wantsDenseCoverage) {
+    densityInstruction = `CRITICAL COVERAGE REQUIREMENT: MAXIMUM DENSITY - absolutely NO GAPS between patterns, NO negative space, NO visible skin between henna elements. Every area must be filled with ultra-fine intricate patterns. This is a DENSE/FULL coverage design where patterns touch and interlock with zero spacing.`;
+    console.log(`      📌 Using DENSE coverage instruction`);
+  } else if (customCoverage?.trim()) {
+    densityInstruction = `CRITICAL COVERAGE REQUIREMENT: ${customCoverage.trim()}`;
   } else if (coverage) {
-    switch (coverage.toLowerCase()) {
-      case 'fingertips':
-        coverageDescription = 'Design covering only fingertips with delicate patterns';
-        break;
-      case 'half':
-        coverageDescription = 'Design covering half of the hand/foot from fingers/toes to mid-palm/mid-foot';
-        break;
-      case 'full':
-        coverageDescription = 'Design covering the entire hand/foot completely from fingertips/toes to wrist/ankle with dense, continuous patterns';
-        break;
-      case 'extended':
-        coverageDescription = 'Design extending beyond the hand/foot, covering the entire forearm up to elbow OR entire leg up to knee with continuous, flowing patterns throughout';
-        break;
-      default:
-        coverageDescription = 'Traditional coverage with intricate patterns';
-    }
+    const coverageMap = {
+      'minimal': 'SPARSE coverage - light patterns with LOTS of visible skin/negative space between designs',
+      'moderate': 'MODERATE coverage - balanced mix of henna patterns and negative space',
+      'dense': 'DENSE/FULL coverage - heavily filled patterns with MINIMAL negative space, every area filled with intricate details, NO GAPS between patterns',
+      'bridal_full': 'MAXIMUM BRIDAL DENSITY - absolutely NO gaps, NO negative space, EVERY millimeter covered with ultra-fine intricate patterns, traditional bridal full coverage style'
+    };
+    densityInstruction = `CRITICAL COVERAGE REQUIREMENT: ${coverageMap[coverage] || coverage}`;
   }
 
-  // Special handling for wedding scenes with portraits
-  let sceneDescription = '';
-  if (isWeddingScene) {
-    sceneDescription = 'CRITICAL: This design depicts a Tamil Brahmin wedding ceremony scene showing detailed portraits of the BRIDE wearing traditional silk saree with jewelry and GROOM wearing traditional veshti/dhoti with sacred thread. The bride and groom figures should be clearly recognizable as human portraits with faces, traditional attire, and wedding elements like temple, mandapam, or ceremonial items. NOT abstract symbols.';
-  }
+  const coverageText = densityInstruction;
 
-  // IMPORTANT: Never use "black henna" in prompts - it's harmful!
-  // Natural henna creates orange to dark brown stains, never black
-  const enhancedPrompt = `Ultra-detailed, high-resolution photograph of ${prompt}. ${sceneDescription} Professional ${cultural} ${style} henna mehndi design on ${bodyPart}${bodySide ? ` - specifically the ${bodySide}` : ''}. ${coverageDescription} Intricate natural brown henna patterns with extremely fine lines and detailed motifs. ${patterns.length > 0 ? `Featuring beautifully rendered ${patterns.join(', ')} patterns with crisp, sharp details.` : ''} Traditional craftsmanship showing precise linework, delicate shading, elaborate filigree patterns, and ornate details. Professional studio photography, perfect focus, sharp clarity, cultural authenticity, warm natural skin tones, realistic henna stain ranging from orange-brown to deep mahogany. Ultra-high detail, 8K quality, crystal clear, professional grade.`;
+  // Extra reinforcement for dense coverage in each shot
+  const denseReinforcement = wantsDenseCoverage
+    ? ' DENSITY: NO GAPS, NO NEGATIVE SPACE, patterns touch and interlock continuously.'
+    : '';
 
-  let lastError = null;
+  const sceneText = wantsWeddingScene
+    ? `CRITICAL: Include a Tamil Brahmin wedding story element inside the mehndi (NOT random jewelry): subtle mandapam/temple pillar details, thali (mangalsutra) motif, sacred fire (homam) iconography, lotus, kalasham, small but readable bride+groom portrait panels where requested. Keep the art as MEHNDI linework (henna), not a standalone photo collage.`
+    : '';
 
-  // Try DALL-E first (best quality for detailed henna)
-  if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY !== 'your-openai-api-key') {
-    try {
-      console.log('   Attempting DALL-E 3 generation...');
-      const response = await openai.images.generate({
-        model: "dall-e-3",
-        prompt: enhancedPrompt,
-        n: 1,
-        size: "1792x1024", // Wider format for hands/arms
-        quality: "hd",
-        style: "natural" // More photorealistic
-      });
+  // Condensed quality guards to stay under DALL-E's 4000 char limit
+  const qualityGuards = `
+REQUIREMENTS: EXACTLY TWO matching body parts (2 hands/feet/legs), 5 fingers per hand, 5 toes per foot. REALISTIC COLOR PHOTO on REAL HUMAN SKIN with natural skin tones and dark reddish-brown henna stain. Professional DSLR macro photography, 8K resolution, razor-sharp crisp linework, dense intricate patterns. FORBIDDEN: NO black-and-white, NO grayscale, NO illustrations, NO jewelry unless requested, NO paper/fabric surfaces.`;
 
-      console.log('   ✅ DALL-E 3 generation successful!');
-      return response.data[0].url;
-    } catch (dalleError) {
-      // Check if it's a billing/quota error
-      if (dalleError.message && (dalleError.message.includes('billing') || dalleError.message.includes('quota') || dalleError.message.includes('limit'))) {
-        console.log('   ⚠️  DALL-E billing limit reached - falling back to Vertex AI');
-      } else {
-        console.log('   ⚠️  DALL-E failed:', dalleError.message);
-      }
-      lastError = dalleError;
-    }
-  } else {
-    console.log('   ⚠️  OpenAI API key not configured, skipping DALL-E');
-  }
+  // Base prompt header - emphasize REALISTIC COLOR PHOTO and specific motifs
+  const motifInstruction = patternText
+    ? `MUST INCLUDE THESE SPECIFIC MOTIFS prominently in the design: ${patternText}. These motifs are NON-NEGOTIABLE and must be clearly visible.`
+    : 'Include intricate traditional motifs (paisley, mandala, floral, peacock, jaali).';
 
-  // Try Google Nano Banana (Gemini 2.5 Flash Image - STABLE, production-ready for henna)
-  if (geminiClient && process.env.GOOGLE_CLOUD_PROJECT_ID) {
-    try {
-      console.log('   Attempting Google Nano Banana 🍌 (Gemini 2.5 Flash Image) generation...');
-      const imageUrl = await generateWithNanoBananaPro(enhancedPrompt);
-      console.log('   ✅ Google Nano Banana generation successful!');
-      return imageUrl;
-    } catch (nanoBananaError) {
-      // Check if it's a 429 rate limiting error
-      if (nanoBananaError.message && nanoBananaError.message.includes('429')) {
-        console.log('   ⚠️  Nano Banana rate limit (429) - Resource exhausted. Skipping to fallback...');
-        console.log('   💡 TIP: Consider implementing exponential backoff or upgrading quota');
-      } else {
-        console.log('   ⚠️  Nano Banana failed:', nanoBananaError.message);
-      }
-      lastError = nanoBananaError;
-    }
-  } else {
-    console.log('   ⚠️  Vertex AI not configured, skipping Nano Banana');
-  }
+  const base = `REALISTIC COLOR PHOTOGRAPH of professional mehndi/henna art on REAL HUMAN SKIN with NATURAL SKIN TONES. ${sceneText} Style: ${cultural}${styleText ? `, ${styleText}` : ''}.
+${motifInstruction}
+User request: ${userPrompt}. ${coverageText}. Complexity: ${complexityLabel || 'highly intricate bridal'}. ${qualityGuards}`;
 
-  // Fallback to Stable Diffusion XL (higher quality for detailed henna)
-  if (process.env.REPLICATE_API_TOKEN && process.env.REPLICATE_API_TOKEN !== 'r8_YOUR_TOKEN_HERE') {
-    try {
-      console.log('   Attempting Stable Diffusion XL generation...');
+  const shots = [];
 
-      // CRITICAL: Add explicit henna-specific keywords to prevent abstract patterns
-      const sdxlPrompt = `professional photograph of ${enhancedPrompt}, detailed henna mehndi tattoo art, intricate traditional patterns, realistic brown orange henna stain, cultural body art, wedding henna design, professional mehndi photography, sharp focus, high detail`;
+  // HANDS
+  if (bodyParts.some((p) => p.toLowerCase().includes('hand'))) {
+    // Check what specific hand areas user wants
+    const handDetails = bodyPartDetails?.hands || [];
+    console.log(`   🖐️ Hand details from bodyPartDetails: ${JSON.stringify(handDetails)}`);
+    console.log(`   🖐️ allDetailsFlat: "${allDetailsFlat}"`);
 
-      const output = await replicate.run(
-        "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
-        {
-          input: {
-            prompt: sdxlPrompt,
-            negative_prompt: "black henna, cartoon, low quality, distorted, inappropriate, western tattoo, permanent ink, chemical PPD, black ink, blurry, amateur, poor lighting, stripes, abstract patterns, geometric wallpaper, fabric texture, lines only, no henna, textile pattern",
-            width: 1024,
-            height: 1024,
-            num_inference_steps: 50,
-            guidance_scale: 10.0, // Increased for better prompt adherence
-            refine: "expert_ensemble_refiner",
-            high_noise_frac: 0.8,
-            scheduler: "K_EULER_ANCESTRAL" // Better for detailed artwork
-          }
-        }
+    const wantsOnlyPalm = handDetails.includes('palm') && !handDetails.includes('back_of_hand') && !handDetails.includes('full_hand');
+    const wantsOnlyBack = handDetails.includes('back_of_hand') && !handDetails.includes('palm') && !handDetails.includes('full_hand');
+    const wantsBothSides = handDetails.includes('full_hand') || (wantsPalm && wantsBackOfHand) || handDetails.length === 0;
+
+    console.log(`   🖐️ wantsOnlyPalm: ${wantsOnlyPalm}, wantsOnlyBack: ${wantsOnlyBack}, wantsBothSides: ${wantsBothSides}`);
+
+    // Generate palm shot if requested or default (full hand)
+    console.log(`   🖐️ Will generate PALM shot: ${!wantsOnlyBack}`);
+    if (!wantsOnlyBack) {
+      // Palm view: explicitly describe as palm-reading pose, NOT a nail photo
+      // CRITICAL: Emphasize EXACTLY 2 hands - no more, no less
+      shots.push(
+        `${base} SUBJECT: EXACTLY TWO HUMAN HANDS (left and right) IN PALM-READING POSE.
+CRITICAL COUNT: ONLY 2 HANDS TOTAL - one left hand and one right hand. NOT 3 hands, NOT 4 hands - EXACTLY 2.
+POSE: Open palms facing UP toward camera, like showing a fortune teller your palm lines. Hands placed side by side symmetrically.
+The viewer sees: PALM CREASES (heart line, life line, head line), soft inner palm skin, finger pads.
+The viewer does NOT see: fingernails (they face DOWN away from camera).
+HENNA PLACEMENT: Beautiful intricate mehndi on INNER PALM surfaces - fingertip caps, central mandala, paisley fills, wrist band.${denseReinforcement}
+COMPOSITION: EXACTLY 2 hands (1 left + 1 right), 5 fingers each, palms up, elegant neutral background.
+NOT a manicure photo - palms facing UP showing palm lines.`
       );
-
-      console.log('   ✅ Stable Diffusion XL generation successful!');
-      return Array.isArray(output) ? output[0] : output;
-    } catch (replicateError) {
-      console.log('   ⚠️  Stable Diffusion failed:', replicateError.message);
-      lastError = replicateError;
     }
-  } else {
-    console.log('   ⚠️  Replicate API token not configured, skipping Stable Diffusion');
+
+    // Generate back of hand shot if requested or default (full hand)
+    console.log(`   🖐️ Will generate BACK OF HAND shot: ${!wantsOnlyPalm}`);
+    if (!wantsOnlyPalm) {
+      // CRITICAL: AI models struggle with "back of hand" terminology.
+      // Using completely different framing: describe it as a MANICURE PHOTO showing polished nails,
+      // which AI models ALWAYS render from the correct angle (top/dorsal view).
+      shots.push(
+        `${base} SUBJECT: MANICURE-STYLE PHOTO OF EXACTLY TWO HANDS WITH HENNA.
+CRITICAL COUNT: ONLY 2 HANDS TOTAL - one left hand and one right hand. NOT 3 hands, NOT 4 hands - EXACTLY 2.
+POSE: Hands positioned like a nail salon photo - fingers extended forward, NAILS FACING CAMERA. Hands placed side by side symmetrically.
+The viewer sees: POLISHED FINGERNAILS prominently displayed, knuckle ridges, hand tendons, veins.
+The viewer does NOT see: palm lines, palm creases (palms face DOWN away from camera).
+HENNA PLACEMENT: Beautiful intricate mehndi on the TOP SURFACE of hands - from cuticles to wrist, flowing over knuckles.${denseReinforcement}
+COMPOSITION: EXACTLY 2 hands (1 left + 1 right), 5 fingers each, fingernails visible, elegant neutral background.
+REFERENCE: Like Instagram nail art but with mehndi henna patterns on hand surface.`
+      );
+    }
   }
 
-  // If we get here, all methods failed
-  const errorMsg = lastError
-    ? `Henna image generation failed: ${lastError.message}`
-    : 'No image generation service is configured.';
+  // ARMS
+  if (bodyParts.some((p) => p.toLowerCase().includes('arm'))) {
+    // Check arm detail selections
+    const armDetails = bodyPartDetails?.arms || [];
 
-  console.error('❌', errorMsg);
-  throw new Error(errorMsg);
+    // Determine arm extent based on user selections
+    let armExtent = 'up to elbow';
+    if (wantsBlouseLine || armDetails.includes('up_to_blouse_line')) {
+      armExtent = 'extending all the way up to UPPER ARM / BLOUSE SLEEVE LINE (bicep area, where sleeveless blouse would end)';
+    } else if (wantsShoulder || armDetails.includes('up_to_shoulder')) {
+      armExtent = 'extending all the way up to SHOULDER';
+    } else if (armDetails.includes('up_to_elbow') || (isBridalHeavy && coverageLower.includes('extended'))) {
+      armExtent = 'up to elbow';
+    }
+
+    // Check if user wants specific arm sides
+    const wantsInnerArm = armDetails.includes('inner_forearm') || armDetails.includes('full_forearm') || armDetails.length === 0;
+    const wantsOuterArm = armDetails.includes('outer_forearm') || armDetails.includes('full_forearm') || armDetails.length === 0;
+
+    if (wantsInnerArm) {
+      shots.push(
+        `${base} SUBJECT: TWO HUMAN ARMS showing INNER FOREARMS, ${armExtent}. Continuous bridal mehndi from wrist up, large central motifs (peacocks, elephants, paisley), dense fill, NO bare patches.${denseReinforcement} CAMERA: arms extended horizontally, inner forearms facing camera. NO jewelry.`
+      );
+    }
+
+    if (wantsOuterArm) {
+      shots.push(
+        `${base} SUBJECT: TWO HUMAN ARMS showing OUTER FOREARMS, ${armExtent}. Continuous bridal mehndi on outer arm surface, complementary design with different motifs, dense fill, elegant borders.${denseReinforcement} CAMERA: arms extended, outer forearms facing camera. NO jewelry.`
+      );
+    }
+  }
+
+  // FEET / LEGS
+  if (bodyParts.some((p) => p.toLowerCase().includes('feet') || p.toLowerCase().includes('foot') || p.toLowerCase().includes('leg'))) {
+    const legExtent = wantsKnee || (coverage || '').toLowerCase().includes('extended') ? 'up to KNEE' : 'up to mid-calf';
+
+    shots.push(
+      `${base} SUBJECT: TWO HUMAN FEET showing TOP OF FEET (toes to ankle) plus FRONT OF LOWER LEGS (shins) ${legExtent}. 5 toes per foot. BRIDAL henna covering entire top of foot, toe patterns, ankle bands, shin design with paisley/mandala motifs.${denseReinforcement} CAMERA: top-down view, both feet and legs, full frame. NO jewelry/anklets.`
+    );
+    shots.push(
+      `${base} SUBJECT: TWO HUMAN LOWER LEGS showing BACK OF CALVES ${legExtent}. Bridal henna with vine patterns, paisley chains, geometric bands, ankle cuffs.${denseReinforcement} CAMERA: back view from heel to ${wantsKnee ? 'knee' : 'calf'}. NO anklets.`
+    );
+
+    if (wantsSoles) {
+      shots.push(
+        `${base} SUBJECT: TWO HUMAN FEET showing SOLES (bottom of feet). 5 toes each. Dense bridal patterns from toes to heel, mandala on heel, arch fills.${denseReinforcement} CAMERA: bottom-up view, both soles side by side. NO jewelry.`
+      );
+    }
+  }
+
+  // If user chose only one body part, keep at least 1–2 shots. For "4 images ASAP", we'll take the first 4.
+  if (shots.length === 0) {
+    shots.push(`${base} SUBJECT: ${userPrompt}. Close-up, ultra-detailed mehndi photograph.`);
+  }
+
+  console.log(`      📸 Generated ${shots.length} shot prompts`);
+  shots.forEach((shot, i) => {
+    // Log just the view type from each shot
+    const viewMatch = shot.match(/SUBJECT:\s*([^.]+)/);
+    console.log(`         Shot ${i + 1}: ${viewMatch ? viewMatch[1].substring(0, 60) : 'unknown view'}...`);
+  });
+
+  return shots;
 }
+
+export async function generateHennaDesign(
+  prompt,
+  bodyPart,
+  style,
+  patterns = [],
+  cultural = 'traditional',
+  coverage = '',
+  customCoverage = '',
+  numImages = 1,
+  complexityLabel = 'intricate',
+  bodyPartDetails = {}
+) {
+  console.log('🎨 Generating henna design:', { bodyPart, style, cultural, coverage, numImages, bodyPartDetails });
+
+  const bodyParts = normalizeToArray(bodyPart);
+  const styles = normalizeToArray(style);
+  const motifs = normalizeToArray(patterns);
+
+  // IMPORTANT semantics:
+  // - Full hand/foot implies BOTH sides (hands: palm+back; feet: top-of-foot by default)
+  // - Extended implies arms to elbow/blouse line; legs to knee
+  // - bodyPartDetails contains granular user selections (e.g., {hands: ['palm', 'back_of_hand'], arms: ['up_to_blouse_line']})
+  const shotPrompts = buildHennaShotPrompts({
+    userPrompt: prompt,
+    bodyParts: bodyParts.length ? bodyParts : ['hands'],
+    bodyPartDetails,
+    styles,
+    patterns: motifs,
+    cultural,
+    coverage,
+    customCoverage,
+    complexityLabel,
+  });
+
+  // If numImages is not specified (or is 1), auto-determine based on body parts selected
+  // For full bridal coverage with hands+arms+feet, we want all the different angle shots
+  let targetCount = Math.max(1, Number(numImages) || 1);
+
+  // Auto-expand to cover all shot angles if user selected multiple body parts or full coverage
+  if (targetCount === 1 && shotPrompts.length > 1) {
+    // User didn't specify count but we have multiple shots for different body parts/angles
+    // Generate all the unique shots (palms, backs, arms, feet, etc.)
+    // No artificial cap - generate images for all requested body parts/views
+    targetCount = shotPrompts.length;
+    console.log(`   📸 Auto-expanding to ${targetCount} images for full coverage (${shotPrompts.length} shots available)`);
+  }
+
+  // If user asks for specific count, we generate different *shots* (not same design everywhere).
+  // We cap to available unique shots; if they ask for more, we cycle with small variations.
+  const promptsToGenerate = [];
+  for (let i = 0; i < targetCount; i++) {
+    const baseShot = shotPrompts[i % shotPrompts.length];
+    // Small controlled variance so repeated shots aren't identical (short to stay under DALL-E 4000 char limit)
+    const variant = i > 0 ? ' Vary pattern layout from previous images.' : '';
+    promptsToGenerate.push(`${baseShot}${variant}`);
+  }
+
+  const urls = [];
+  for (let i = 0; i < promptsToGenerate.length; i++) {
+    const p = promptsToGenerate[i];
+
+    // per-image provider fallback with queue+retries
+    // Prefer Gemini (Vertex) first - better quality for henna, then Flux, DALL-E as fallback
+    const generated = await generateBatch({
+      prompt: p,
+      count: 1,
+      prefer: ['vertex', 'flux', 'dalle'],
+      // Wider is better for arms/legs; DALL·E supports 1792x1024 nicely for sleeves.
+      dalleOpts: { size: '1792x1024', quality: 'hd', style: 'natural' },
+    });
+
+    urls.push(generated[0]);
+  }
+
+  return urls.length === 1 ? urls[0] : urls;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  MOODBOARD                                 */
+/* -------------------------------------------------------------------------- */
 
 export async function generateMoodboard(recommendations, analysis) {
   try {
-    const prompt = `Create a beautiful fashion moodboard collage featuring: ${analysis.styleClassification} style outfit in ${analysis.colorPalette.primary.join(', ')} colors, with ${recommendations.jewelry?.necklace?.name}, ${recommendations.makeup?.lips?.color} lipstick, ${recommendations.hair?.styles?.[0]?.name} hairstyle, styled for ${analysis.occasion}, high-end fashion photography, clean layout, Pinterest style moodboard`;
+    const prompt = `Create a beautiful fashion moodboard collage featuring: ${analysis.styleClassification} style outfit in ${analysis.colorPalette.primary.join(
+      ', '
+    )} colors, with ${recommendations.jewelry?.necklace?.name}, ${recommendations.makeup?.lips?.color} lipstick, ${
+      recommendations.hair?.styles?.[0]?.name
+    } hairstyle, styled for ${analysis.occasion}, high-end fashion photography, clean layout, Pinterest style moodboard`;
 
-    const response = await openai.images.generate({
-      model: "dall-e-3",
-      prompt: prompt,
-      n: 1,
-      size: "1024x1024",
-      quality: "hd"
-    });
-
-    return response.data[0].url;
+    const url = await generateWithDalleQueued(prompt, { size: '1024x1024', quality: 'hd' });
+    return url;
   } catch (error) {
     console.error('❌ Moodboard generation error:', error);
     return null;
