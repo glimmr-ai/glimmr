@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getRedisClient } from '../config/redis.js';
+import ArtistSubmission from '../models/ArtistSubmission.js';
 
 /**
  * Search for henna artists using Google Places API
@@ -172,6 +173,19 @@ export async function searchHennaArtists({
     // Search Instagram
     const instagramArtists = await searchInstagramArtists({ lat, lng, radiusMiles, city });
 
+    // Fetch approved henna artists from database
+    console.log('   🔍 Searching database for approved henna artists...');
+    let dbArtists = [];
+    try {
+      dbArtists = await ArtistSubmission.find({
+        artistType: 'henna_artist',
+        approved: true
+      }).sort({ featured: -1, createdAt: -1 }).limit(20);
+      console.log(`   ✅ Found ${dbArtists.length} approved henna artists in database`);
+    } catch (error) {
+      console.error('   ❌ Database artist search error:', error.message);
+    }
+
     // Process and format results
     const results = [];
 
@@ -225,6 +239,30 @@ export async function searchHennaArtists({
         specialties: artist.specialties || [],
         availableForHomeService: artist.availableForHomeService || false,
         isInstagramArtist: true
+      });
+    }
+
+    // Add database artists (approved submissions)
+    for (const artist of dbArtists) {
+      results.push({
+        name: artist.name,
+        rating: null,
+        distance: null, // No location data for database artists yet
+        distanceUnit: 'miles',
+        coordinates: null,
+        address: artist.location || 'Location not specified',
+        phone: null,
+        websiteUrl: null,
+        instagramHandle: artist.instagramHandle,
+        instagramUrl: artist.instagramUrl,
+        instagramFollowers: null,
+        instagramBio: artist.bio || '',
+        portfolioImages: artist.portfolioImages || [],
+        specialties: artist.specialties || [],
+        availableForHomeService: artist.availableForHomeService || artist.availableForMobileService || false,
+        isInstagramArtist: true,
+        featured: artist.featured || false,
+        verified: artist.verified || false
       });
     }
 

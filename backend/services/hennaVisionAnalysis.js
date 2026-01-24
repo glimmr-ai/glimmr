@@ -139,14 +139,21 @@ PREDEFINED OPTIONS:
   const bodyPartPhotoContext = hasBodyPartPhoto ?
     `\n\n=== BODY PART PHOTO ANALYSIS ===
 A photo of the user's body part (hand/foot/arm) has been provided. Please analyze:
-1. **Skin Tone**: Identify the skin tone (fair, light, medium, tan, deep, dark) and undertones (warm, cool, neutral)
-2. **Predicted Henna Stain Color**: Based on skin tone, predict the final henna stain color:
+1. **Body Part View**: CRITICAL - Determine if this is:
+   - BACK OF HAND (dorsal view): nails visible, knuckles showing, manicure-style photo
+   - PALM: palm lines visible, fingers extended with palms facing camera
+   - FEET: top of feet vs soles
+
+   In "extractedContext", include a field describing the view (e.g., "back of hand", "palm", "both palms", etc.)
+
+2. **Skin Tone**: Identify the skin tone (fair, light, medium, tan, deep, dark) and undertones (warm, cool, neutral)
+3. **Predicted Henna Stain Color**: Based on skin tone, predict the final henna stain color:
    - Fair skin: typically light to medium orange-brown
    - Medium skin: medium to dark brown
    - Deep/dark skin: deep brown to dark reddish-brown
-3. **Henna Quality Recommendation**: Recommend henna quality needed for best results
-4. **Skin Preparation**: Suggest prep steps for darker, longer-lasting stain
-5. **Aftercare**: Provide aftercare tips specific to their skin type
+4. **Henna Quality Recommendation**: Recommend henna quality needed for best results
+5. **Skin Preparation**: Suggest prep steps for darker, longer-lasting stain
+6. **Aftercare**: Provide aftercare tips specific to their skin type
 
 **IMPORTANT**: Include the "skinAnalysis" object in your response with all fields including predictedHennaColor.` :
     '\n\nNo body part photo provided - henna color predictions will be general.\n\n**IMPORTANT**: If no body part photo is provided, set "skinAnalysis" to null in your response.';
@@ -486,6 +493,36 @@ export async function analyzeHennaDesign({
       console.log('   Confidence:', analysis.confidence + '%');
       console.log('   Designs:', analysis.suggestedDesigns?.length || 0);
       console.log('   Response Time:', responseTime + 'ms\n');
+
+      // CRITICAL: Detect if the photo shows back of hand (nails visible, manicure-style view)
+      // This is needed to generate manicure-style mehendi instead of traditional palm-view henna
+      if (!analysis.bodyPartDetails || Object.keys(analysis.bodyPartDetails).length === 0) {
+        const bodyPart = (analysis.bodyPart || analysis.extractedContext?.bodyPart || '').toLowerCase();
+
+        if (bodyPart.includes('hand')) {
+          // Check if the image description or context suggests back of hand view
+          const imageContextText = JSON.stringify(analysis.extractedContext || {}).toLowerCase();
+          const isBackOfHand =
+            imageContextText.includes('back of hand') ||
+            imageContextText.includes('back of the hand') ||
+            imageContextText.includes('nails') ||
+            imageContextText.includes('nail') ||
+            imageContextText.includes('fingernails') ||
+            imageContextText.includes('manicure') ||
+            imageContextText.includes('knuckles') ||
+            imageContextText.includes('dorsal') ||
+            (bodyPart === 'back of hand' || bodyPart === 'back of hands');
+
+          if (isBackOfHand) {
+            analysis.bodyPartDetails = { hands: ['back_of_hand'] };
+            console.log('   🖐️ DETECTED: Back of hand view - will generate manicure-style mehendi');
+          } else {
+            // Default to both sides for full hand view
+            analysis.bodyPartDetails = { hands: ['full_hand'] };
+            console.log('   🖐️ DETECTED: Full hand view - will generate both palm and back designs');
+          }
+        }
+      }
 
       return analysis;
     }

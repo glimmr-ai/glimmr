@@ -95,6 +95,8 @@ export default function HennaResultsPage() {
   const [selectedDesign, setSelectedDesign] = useState(0);
   const [activeTab, setActiveTab] = useState<'designs' | 'diy' | 'artists'>('designs');
   const [regenerating, setRegenerating] = useState<number | null>(null);
+  const [userRating, setUserRating] = useState<string | null>(null);
+  const [isRating, setIsRating] = useState(false);
 
   useEffect(() => {
     fetchDesign();
@@ -160,6 +162,70 @@ export default function HennaResultsPage() {
     }
   };
 
+  const handleRating = async (ratingType: string) => {
+    if (!design) return;
+
+    const currentDesign = design.suggestedDesigns[selectedDesign];
+    if (!currentDesign.imageUrl) {
+      alert('Please wait for the image to finish generating before rating.');
+      return;
+    }
+
+    setIsRating(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('http://localhost:5000/api/ratings', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          designId: designId,
+          designType: 'henna',
+          imageUrl: currentDesign.imageUrl,
+          ratingType: ratingType,
+          starRating: ratingType === 'like' ? 5 : ratingType === 'neutral' ? 3 : 1
+        })
+      });
+
+      if (response.ok) {
+        setUserRating(ratingType);
+        setTimeout(() => setUserRating(null), 2000);
+      }
+    } catch (error) {
+      console.error('Rating error:', error);
+    } finally {
+      setIsRating(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    if (!design) return;
+
+    const currentDesign = design.suggestedDesigns[selectedDesign];
+    if (!currentDesign.imageUrl) {
+      alert('Please wait for the image to finish generating before downloading.');
+      return;
+    }
+
+    try {
+      const response = await fetch(currentDesign.imageUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${currentDesign.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Download failed:', err);
+      window.open(currentDesign.imageUrl, '_blank');
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-orange-50 via-red-50 to-pink-50 flex items-center justify-center">
@@ -192,7 +258,7 @@ export default function HennaResultsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 via-red-50 to-pink-50">
-      <div className="max-w-7xl mx-auto px-4 py-8">
+      <div className="max-w-7xl mx-auto px-4 pt-24 pb-8">
 
         {/* Header */}
         <div className="mb-8">
@@ -244,212 +310,270 @@ export default function HennaResultsPage() {
 
         {/* Designs Tab */}
         {activeTab === 'designs' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="space-y-8">
 
-            {/* Main Design Display */}
-            <div className="lg:col-span-2">
-              <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
-                <div className="flex items-start justify-between mb-4">
-                  <div>
-                    <h2 className="text-2xl font-bold text-gray-900">{currentDesign.title}</h2>
-                    <p className="text-sm text-gray-500 mt-1">
-                      {currentDesign.culturalOrigin} • {currentDesign.complexity} • {currentDesign.estimatedTime}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleRegenerate(selectedDesign)}
-                    disabled={regenerating === selectedDesign}
-                    className="px-4 py-2 bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 disabled:opacity-50"
-                  >
-                    {regenerating === selectedDesign ? 'Regenerating...' : 'Regenerate'}
-                  </button>
-                </div>
-
-                {currentDesign.imageUrl ? (
-                  <div className="relative w-full h-96 bg-gray-100 rounded-lg mb-4">
-                    <Image
+            {/* Main Design Display with Side-by-Side Layout */}
+            <div className="bg-white rounded-2xl shadow-xl p-8">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                {/* Image */}
+                <div>
+                  {currentDesign.imageUrl ? (
+                    <img
                       src={currentDesign.imageUrl}
                       alt={currentDesign.title}
-                      fill
-                      className="object-contain rounded-lg"
-                      unoptimized
+                      className="w-full rounded-lg shadow-lg"
                     />
-                  </div>
-                ) : (
-                  <div className="w-full h-96 bg-gray-100 rounded-lg flex items-center justify-center mb-4">
-                    <p className="text-gray-400">No image available</p>
-                  </div>
-                )}
-
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Description</h3>
-                    <p className="text-gray-600">{currentDesign.description}</p>
-                  </div>
-
-                  <div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Why This Design?</h3>
-                    <p className="text-gray-600">{currentDesign.reasoning}</p>
-                  </div>
-
-                  {currentDesign.culturalSignificance && (
-                    <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Cultural Significance</h3>
-                      <p className="text-gray-600">{currentDesign.culturalSignificance}</p>
+                  ) : (
+                    <div className="w-full aspect-square bg-gray-200 rounded-lg flex items-center justify-center">
+                      <p className="text-gray-500">Generating image...</p>
                     </div>
                   )}
-
-                  <div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Patterns</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {currentDesign.patterns.map((pattern, idx) => (
-                        <span
-                          key={idx}
-                          className="px-3 py-1 bg-orange-50 text-orange-700 rounded-full text-sm"
-                        >
-                          {pattern}
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      onClick={handleDownload}
+                      disabled={!currentDesign.imageUrl}
+                      className="flex-1 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      ⬇️ Download
+                    </button>
+                    <button
+                      onClick={() => handleRegenerate(selectedDesign)}
+                      disabled={regenerating === selectedDesign}
+                      className={`flex-1 py-2 rounded-lg font-medium transition-all ${
+                        regenerating === selectedDesign
+                          ? 'bg-gray-400 cursor-not-allowed'
+                          : 'bg-purple-500 hover:bg-purple-600 text-white'
+                      }`}
+                    >
+                      {regenerating === selectedDesign ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                          </svg>
+                          Regenerating...
                         </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Best For</h3>
-                    <p className="text-gray-600">{currentDesign.bestFor}</p>
+                      ) : (
+                        '🔄 Regenerate'
+                      )}
+                    </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Application Guide */}
-              {design.applicationGuide && (
-                <div className="bg-white rounded-2xl shadow-lg p-6">
-                  <h2 className="text-xl font-bold text-gray-900 mb-4">Application Guide</h2>
+                {/* Details */}
+                <div>
+                  <h2 className="text-3xl font-bold text-gray-900 mb-4">{currentDesign.title}</h2>
+                  <p className="text-gray-700 mb-6">{currentDesign.description}</p>
 
                   <div className="space-y-4">
                     <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Preparation</h3>
-                      <ul className="list-disc list-inside space-y-1 text-gray-600">
-                        {design.applicationGuide.preparation?.map((item, idx) => (
-                          <li key={idx}>{item}</li>
-                        ))}
-                      </ul>
+                      <h3 className="font-semibold text-gray-900 mb-2">Why This Design?</h3>
+                      <p className="text-gray-600">{currentDesign.reasoning}</p>
                     </div>
+
+                    {currentDesign.culturalSignificance && (
+                      <div>
+                        <h3 className="font-semibold text-gray-900 mb-2">Cultural Significance</h3>
+                        <p className="text-gray-600">{currentDesign.culturalSignificance}</p>
+                      </div>
+                    )}
 
                     <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Application Tips</h3>
-                      <ul className="list-disc list-inside space-y-1 text-gray-600">
-                        {design.applicationGuide.applicationTips?.map((item, idx) => (
-                          <li key={idx}>{item}</li>
+                      <h3 className="font-semibold text-gray-900 mb-2">Patterns</h3>
+                      <div className="flex flex-wrap gap-2">
+                        {currentDesign.patterns.map((pattern, idx) => (
+                          <span
+                            key={idx}
+                            className="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-sm"
+                          >
+                            {pattern}
+                          </span>
                         ))}
-                      </ul>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <h3 className="font-semibold text-gray-900 mb-1">Drying Time</h3>
-                        <p className="text-gray-600">{design.applicationGuide.dryingTime}</p>
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-gray-900 mb-1">Keep Paste On</h3>
-                        <p className="text-gray-600">{design.applicationGuide.removalTiming}</p>
                       </div>
                     </div>
 
-                    <div>
-                      <h3 className="font-semibold text-gray-900 mb-2">Aftercare</h3>
-                      <ul className="list-disc list-inside space-y-1 text-gray-600">
-                        {design.applicationGuide.aftercare?.map((item, idx) => (
-                          <li key={idx}>{item}</li>
-                        ))}
-                      </ul>
+                    <div className="grid grid-cols-2 gap-4 pt-4">
+                      <div>
+                        <p className="text-sm text-gray-500">Cultural Origin</p>
+                        <p className="font-semibold">{currentDesign.culturalOrigin}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Complexity</p>
+                        <p className="font-semibold capitalize">{currentDesign.complexity}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Time Required</p>
+                        <p className="font-semibold">{currentDesign.estimatedTime}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-gray-500">Best For</p>
+                        <p className="font-semibold">{currentDesign.bestFor}</p>
+                      </div>
                     </div>
 
-                    <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
-                      <h3 className="font-semibold text-orange-900 mb-2">Stain Development</h3>
-                      <p className="text-orange-800 text-sm">{design.applicationGuide.expectedStainDevelopment}</p>
+                    {/* Rating Section */}
+                    <div className="pt-6 border-t border-gray-200">
+                      <h3 className="font-semibold text-gray-900 mb-3">Rate This Design</h3>
+                      {userRating && (
+                        <p className="text-green-600 mb-2 text-sm">Thanks for your feedback!</p>
+                      )}
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleRating('like')}
+                          disabled={isRating || !currentDesign.imageUrl}
+                          className={`px-4 py-2 rounded-lg font-semibold transition-all ${
+                            userRating === 'like'
+                              ? 'bg-green-200 text-green-800 ring-2 ring-green-400'
+                              : 'bg-green-100 text-green-700 hover:bg-green-200'
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          👍 Love it
+                        </button>
+                        <button
+                          onClick={() => handleRating('neutral')}
+                          disabled={isRating || !currentDesign.imageUrl}
+                          className={`px-4 py-2 rounded-lg font-semibold transition-all ${
+                            userRating === 'neutral'
+                              ? 'bg-yellow-200 text-yellow-800 ring-2 ring-yellow-400'
+                              : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          👌 It's okay
+                        </button>
+                        <button
+                          onClick={() => handleRating('dislike')}
+                          disabled={isRating || !currentDesign.imageUrl}
+                          className={`px-4 py-2 rounded-lg font-semibold transition-all ${
+                            userRating === 'dislike'
+                              ? 'bg-red-200 text-red-800 ring-2 ring-red-400'
+                              : 'bg-red-100 text-red-700 hover:bg-red-200'
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          👎 Not for me
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
 
-            {/* Sidebar */}
-            <div className="space-y-6">
-
-              {/* Design Options - Only show designs with images */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="font-semibold text-gray-900 mb-4">All Designs</h3>
-                <div className="space-y-3">
-                  {design.suggestedDesigns
-                    .map((d, idx) => ({ design: d, originalIndex: idx }))
-                    .filter(({ design }) => design.imageUrl)
-                    .map(({ design: d, originalIndex: idx }) => (
+            {/* Other Designs */}
+            <div className="bg-white rounded-2xl shadow-xl p-8">
+              <h3 className="text-2xl font-bold text-gray-900 mb-6">Other Design Options</h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {design.suggestedDesigns
+                  .map((d, idx) => ({ design: d, originalIndex: idx }))
+                  .filter(({ design, originalIndex }) => design.imageUrl && originalIndex !== selectedDesign)
+                  .map(({ design: d, originalIndex: idx }) => (
                     <button
                       key={idx}
                       onClick={() => setSelectedDesign(idx)}
-                      className={`w-full text-left p-3 rounded-lg border-2 transition-colors ${
-                        selectedDesign === idx
-                          ? 'border-orange-500 bg-orange-50'
-                          : 'border-gray-200 hover:border-orange-300'
-                      }`}
+                      className="text-left p-4 rounded-lg border-2 border-gray-200 hover:border-orange-400 transition-all"
                     >
+                      {d.imageUrl && (
+                        <div className="relative w-full h-48 mb-3 rounded-lg overflow-hidden">
+                          <img
+                            src={d.imageUrl}
+                            alt={d.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                       <div className="font-medium text-gray-900">{d.title}</div>
-                      <div className="text-sm text-gray-500">{d.culturalOrigin}</div>
+                      <div className="text-sm text-gray-500 mt-1">{d.culturalOrigin}</div>
                     </button>
                   ))}
-                </div>
-              </div>
-
-              {/* Skin Analysis */}
-              {design.analysis.skinAnalysis && design.analysis.skinAnalysis.skinTone && (
-                <div className="bg-white rounded-2xl shadow-lg p-6">
-                  <h3 className="font-semibold text-gray-900 mb-4">Skin Analysis</h3>
-                  <div className="space-y-3">
-                    <div>
-                      <div className="text-sm text-gray-500">Skin Tone</div>
-                      <div className="font-medium text-gray-900 capitalize">
-                        {design.analysis.skinAnalysis.skinTone} ({design.analysis.skinAnalysis.undertones})
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-sm text-gray-500">Predicted Henna Color</div>
-                      <div className="font-medium text-gray-900 capitalize">
-                        {design.analysis.skinAnalysis.predictedHennaColor}
-                      </div>
-                    </div>
-                    <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
-                      <div className="text-sm font-medium text-orange-900 mb-1">Recommendation</div>
-                      <div className="text-sm text-orange-800">
-                        {design.analysis.skinAnalysis.hennaQualityRecommendation}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Quick Stats */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="font-semibold text-gray-900 mb-4">Overview</h3>
-                <div className="space-y-3">
-                  <div>
-                    <div className="text-sm text-gray-500">Body Part</div>
-                    <div className="font-medium text-gray-900 capitalize">{design.analysis.bodyPart}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-500">Complexity</div>
-                    <div className="font-medium text-gray-900 capitalize">{design.analysis.complexity}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-500">Application Time</div>
-                    <div className="font-medium text-gray-900">{design.analysis.estimatedApplicationTime}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-500">Wear Time</div>
-                    <div className="font-medium text-gray-900">{design.analysis.estimatedWearTime}</div>
-                  </div>
-                </div>
               </div>
             </div>
+
+            {/* Application Guide */}
+            {design.applicationGuide && (
+              <div className="bg-white rounded-2xl shadow-xl p-8">
+                <h2 className="text-2xl font-bold text-gray-900 mb-6">Application Guide</h2>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="font-semibold text-gray-900 mb-3">Preparation</h3>
+                    <ul className="list-disc list-inside space-y-2 text-gray-600">
+                      {design.applicationGuide.preparation?.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div>
+                    <h3 className="font-semibold text-gray-900 mb-3">Application Tips</h3>
+                    <ul className="list-disc list-inside space-y-2 text-gray-600">
+                      {design.applicationGuide.applicationTips?.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div>
+                    <h3 className="font-semibold text-gray-900 mb-3">Aftercare</h3>
+                    <ul className="list-disc list-inside space-y-2 text-gray-600">
+                      {design.applicationGuide.aftercare?.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <h3 className="font-semibold text-gray-900 mb-1">Drying Time</h3>
+                      <p className="text-gray-600">{design.applicationGuide.dryingTime}</p>
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-gray-900 mb-1">Keep Paste On</h3>
+                      <p className="text-gray-600">{design.applicationGuide.removalTiming}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 bg-orange-50 border border-orange-200 rounded-lg p-4">
+                  <h3 className="font-semibold text-orange-900 mb-2">Stain Development</h3>
+                  <p className="text-orange-800 text-sm">{design.applicationGuide.expectedStainDevelopment}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Skin Analysis - Only show if user uploaded body part photo with actual analysis data */}
+            {design.analysis.skinAnalysis &&
+             design.analysis.skinAnalysis.skinTone &&
+             design.analysis.skinAnalysis.skinTone.trim() !== '' &&
+             design.analysis.skinAnalysis.skinTone !== 'null' && (
+              <div className="bg-white rounded-2xl shadow-xl p-8">
+                <h2 className="text-2xl font-bold text-gray-900 mb-6">✨ Your Skin Analysis</h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <div className="text-sm text-gray-500 mb-1">Skin Tone</div>
+                    <div className="font-medium text-gray-900 capitalize">
+                      {design.analysis.skinAnalysis.skinTone}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-sm text-gray-500 mb-1">Undertones</div>
+                    <div className="font-medium text-gray-900 capitalize">
+                      {design.analysis.skinAnalysis.undertones}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-sm text-gray-500 mb-1">Predicted Henna Color</div>
+                    <div className="font-medium text-gray-900 capitalize">
+                      {design.analysis.skinAnalysis.predictedHennaColor}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-6 bg-orange-50 border border-orange-200 rounded-lg p-4">
+                  <div className="text-sm font-medium text-orange-900 mb-1">Recommendation</div>
+                  <div className="text-sm text-orange-800">
+                    {design.analysis.skinAnalysis.hennaQualityRecommendation}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

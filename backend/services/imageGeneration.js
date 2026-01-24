@@ -592,12 +592,17 @@ REFERENCE: Like Instagram nail art but with mehndi henna patterns on hand surfac
 
     // Determine arm extent based on user selections
     let armExtent = 'up to elbow';
+    let armExtentDescription = 'from wrist to elbow (forearm only)';
+
     if (wantsBlouseLine || armDetails.includes('up_to_blouse_line')) {
-      armExtent = 'extending all the way up to UPPER ARM / BLOUSE SLEEVE LINE (bicep area, where sleeveless blouse would end)';
+      armExtent = 'extending from wrist all the way to UPPER ARM, covering ENTIRE FOREARM AND BICEP, stopping at the BLOUSE SLEEVE LINE';
+      armExtentDescription = 'CRITICAL: The mehndi must cover the ENTIRE ARM - starting at wrist, continuing past elbow WITHOUT STOPPING, all the way up the bicep/upper arm to where a sleeveless blouse would end (about 2/3 up the upper arm). This is EXTENDED BRIDAL COVERAGE - NOT just forearm.';
     } else if (wantsShoulder || armDetails.includes('up_to_shoulder')) {
-      armExtent = 'extending all the way up to SHOULDER';
+      armExtent = 'extending from wrist all the way to SHOULDER, covering ENTIRE ARM';
+      armExtentDescription = 'CRITICAL: The mehndi must cover the COMPLETE ARM - wrist to shoulder, including full forearm, full bicep, and upper arm. This is MAXIMUM BRIDAL COVERAGE.';
     } else if (armDetails.includes('up_to_elbow') || (isBridalHeavy && coverageLower.includes('extended'))) {
       armExtent = 'up to elbow';
+      armExtentDescription = 'from wrist to elbow (forearm only)';
     }
 
     // Check if user wants specific arm sides
@@ -606,31 +611,54 @@ REFERENCE: Like Instagram nail art but with mehndi henna patterns on hand surfac
 
     if (wantsInnerArm) {
       shots.push(
-        `${base} SUBJECT: TWO HUMAN ARMS showing INNER FOREARMS, ${armExtent}. Continuous bridal mehndi from wrist up, large central motifs (peacocks, elephants, paisley), dense fill, NO bare patches.${denseReinforcement} CAMERA: arms extended horizontally, inner forearms facing camera. NO jewelry.`
+        `${base} SUBJECT: TWO HUMAN ARMS showing INNER FOREARMS with mehndi ${armExtent}.
+${armExtentDescription}
+MEHNDI DESIGN: Continuous elaborate bridal henna starting at wrist and flowing upward with large central motifs (peacocks, elephants, paisley mandalas), intricate fill patterns, decorative bands at joints, NO bare skin patches.${denseReinforcement}
+CAMERA ANGLE: Front view of both arms extended forward, inner forearms/palms facing camera, showing the full length of coverage.
+COMPOSITION: Two complete arms visible, skin tone clearly shown, mehndi patterns vivid and detailed. NO jewelry, NO sleeves.`
       );
     }
 
     if (wantsOuterArm) {
       shots.push(
-        `${base} SUBJECT: TWO HUMAN ARMS showing OUTER FOREARMS, ${armExtent}. Continuous bridal mehndi on outer arm surface, complementary design with different motifs, dense fill, elegant borders.${denseReinforcement} CAMERA: arms extended, outer forearms facing camera. NO jewelry.`
+        `${base} SUBJECT: TWO HUMAN ARMS showing OUTER FOREARMS/BACKS OF ARMS with mehndi ${armExtent}.
+${armExtentDescription}
+MEHNDI DESIGN: Continuous elaborate bridal henna on outer arm surfaces, complementary patterns with flowing vines, floral chains, geometric borders at elbow/upper arm, elegant cohesive design.${denseReinforcement}
+CAMERA ANGLE: Back/outer view of both arms extended, showing outer forearm and back of arm surfaces, displaying full coverage length.
+COMPOSITION: Two complete arms visible from outer perspective, mehndi clearly visible from wrist upward. NO jewelry, NO sleeves.`
       );
     }
   }
 
   // FEET / LEGS
   if (bodyParts.some((p) => p.toLowerCase().includes('feet') || p.toLowerCase().includes('foot') || p.toLowerCase().includes('leg'))) {
-    const legExtent = wantsKnee || (coverage || '').toLowerCase().includes('extended') ? 'up to KNEE' : 'up to mid-calf';
+    const isExtendedToKnee = wantsKnee || (coverage || '').toLowerCase().includes('extended');
+    const legExtent = isExtendedToKnee ? 'up to KNEE' : 'up to mid-calf';
+    const legExtentDescription = isExtendedToKnee
+      ? 'CRITICAL: The mehndi must extend from the TOES all the way up to the KNEE, covering the entire lower leg. This is EXTENDED BRIDAL LEG COVERAGE - not just feet and ankles, but the FULL SHIN/CALF up to knee level.'
+      : 'Mehndi extends from toes up the ankle and mid-calf area.';
 
     shots.push(
-      `${base} SUBJECT: TWO HUMAN FEET showing TOP OF FEET (toes to ankle) plus FRONT OF LOWER LEGS (shins) ${legExtent}. 5 toes per foot. BRIDAL henna covering entire top of foot, toe patterns, ankle bands, shin design with paisley/mandala motifs.${denseReinforcement} CAMERA: top-down view, both feet and legs, full frame. NO jewelry/anklets.`
+      `${base} SUBJECT: TWO HUMAN FEET and LOWER LEGS showing TOP OF FEET and FRONT OF SHINS with mehndi ${legExtent}.
+${legExtentDescription}
+MEHNDI DESIGN: Elaborate bridal henna starting at toes (5 toes each foot with detailed patterns), covering entire top of foot, flowing through ankle bands, continuing up the shin/front of lower leg with large paisley motifs, mandalas, floral vines.${denseReinforcement}
+CAMERA ANGLE: Top-down angled view showing both feet and lower legs from front, displaying full vertical coverage from toes ${isExtendedToKnee ? 'to knees' : 'to mid-calf'}.
+COMPOSITION: Two complete feet and lower legs visible, mehndi patterns clear and continuous. NO jewelry, NO anklets.`
     );
     shots.push(
-      `${base} SUBJECT: TWO HUMAN LOWER LEGS showing BACK OF CALVES ${legExtent}. Bridal henna with vine patterns, paisley chains, geometric bands, ankle cuffs.${denseReinforcement} CAMERA: back view from heel to ${wantsKnee ? 'knee' : 'calf'}. NO anklets.`
+      `${base} SUBJECT: TWO HUMAN LOWER LEGS showing BACK OF CALVES with mehndi ${legExtent}.
+${legExtentDescription}
+MEHNDI DESIGN: Continuous bridal henna on back of calves with flowing vine patterns, paisley chains, geometric decorative bands, elegant ankle cuffs, cohesive design flowing upward.${denseReinforcement}
+CAMERA ANGLE: Back view of both lower legs from heels ${isExtendedToKnee ? 'up to knees' : 'to mid-calf'}, showing calf muscles and ankle area.
+COMPOSITION: Two legs visible from behind, mehndi clearly visible on calf surfaces. NO anklets.`
     );
 
     if (wantsSoles) {
       shots.push(
-        `${base} SUBJECT: TWO HUMAN FEET showing SOLES (bottom of feet). 5 toes each. Dense bridal patterns from toes to heel, mandala on heel, arch fills.${denseReinforcement} CAMERA: bottom-up view, both soles side by side. NO jewelry.`
+        `${base} SUBJECT: TWO HUMAN FEET showing SOLES (bottom surfaces of feet).
+MEHNDI DESIGN: Dense intricate bridal patterns covering entire sole - toe pads (5 toes each), ball of foot, arch, and heel with central mandala on heel.${denseReinforcement}
+CAMERA ANGLE: Bottom-up view looking at soles, both feet positioned side by side or slightly overlapping.
+COMPOSITION: Clear view of both foot soles, all patterns visible. NO jewelry.`
       );
     }
   }
