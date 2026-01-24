@@ -188,15 +188,15 @@ export default function AnalyzePage() {
                 <span className="font-bold text-black">{analysisStage}</span>
               </div>
               {uploadProgress > 0 && uploadProgress < 100 && (
-                <div className="w-full bg-purple-200 rounded-full h-2">
+                <div className="w-full bg-primary-200 rounded-full h-2">
                   <div 
-                    className="bg-gradient-to-r from-purple-600 to-pink-600 h-2 rounded-full transition-all duration-300"
+                    className="bg-gradient-to-r from-primary-600 to-primary-500 h-2 rounded-full transition-all duration-300"
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
               )}
               {uploadProgress === 100 && (
-                <div className="flex items-center gap-2 text-sm text-purple-700">
+                <div className="flex items-center gap-2 text-sm text-primary-700">
                   <span className="animate-pulse">⏳</span>
                   <span>This may take 30-60 seconds...</span>
                 </div>

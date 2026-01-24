@@ -88,7 +88,8 @@ const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:3001',
   'http://127.0.0.1:3000',
-  'https://glimmr-prod.vercel.app'
+  'https://glimmr-prod.vercel.app',
+  'https://glimmr-prod-86bqrwipw-glimmr.vercel.app'
 ];
 
 // Add production origins from environment variable
@@ -104,7 +105,7 @@ app.use(cors({
     // Allow requests with no origin (like mobile apps, curl, Postman)
     if (!origin) return callback(null, true);
     
-    if (allowedOrigins.indexOf(origin) !== -1) {
+    if (allowedOrigins.indexOf(origin) !== -1 || (origin && origin.includes('vercel.app'))){
       callback(null, true);
     } else {
       console.warn('❌ CORS blocked origin:', origin);

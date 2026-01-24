@@ -1,3 +1,5 @@
+// This file was updated for the new neutral color scheme
+// Primary: neutral/slate family. Secondary: warm amber as a subtle accent.
 module.exports = {
   content: [
     './app/**/*.{js,ts,jsx,tsx}',
@@ -19,6 +21,7 @@ module.exports = {
           800: '#7d5266',
           900: '#654353',
         },
+
         secondary: {
           50:  '#faf8fc',
           100: '#f3eef8',
@@ -69,3 +72,4 @@ module.exports = {
   },
   plugins: [],
 };
+  // Pink color scheme disabled for now

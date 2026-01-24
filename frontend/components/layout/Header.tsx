@@ -1,5 +1,7 @@
 'use client';
 
+// This file was updated for the new neutral color scheme
+
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';

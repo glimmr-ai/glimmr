@@ -1,4 +1,6 @@
-'use client';
+"use client";
+
+// This file was updated for the new neutral color scheme
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -9,6 +11,7 @@ import Button from '../components/ui/Button';
 export default function HomePage() {
   const router = useRouter();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
 
   useEffect(() => {
     const token = getToken();
@@ -86,19 +89,81 @@ export default function HomePage() {
             Three simple steps to unlock your perfect style
           </p>
 
+          {/* Video Section */}
+          <div className="mb-20">
+            <div className="relative w-full max-w-4xl mx-auto rounded-2xl overflow-hidden shadow-xl bg-transparent border-3 border-black/20">
+              {/* Video Container */}
+              <div className="relative aspect-video bg-black/5">
+                <video
+                  autoPlay
+                  loop
+                  muted={isMuted}
+                  playsInline
+                  className="w-full h-full object-cover"
+                >
+                  <source src="/videos/how-it-works.mp4" type="video/mp4" />
+                  <source src="/videos/how-it-works.webm" type="video/webm" />
+                  {/* Fallback content if video doesn't load */}
+                  <div className="absolute inset-0 flex items-center justify-center bg-white/80 backdrop-blur-sm">
+                    <div className="text-center p-8">
+                      <div className="text-6xl mb-4">🎬</div>
+                      <p className="text-black font-bold text-lg" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>Video demo coming soon!</p>
+                      <p className="text-sm text-black font-semibold mt-2">See how Glimmr transforms your style in seconds</p>
+                    </div>
+                  </div>
+                </video>
+
+                {/* Volume Toggle Button */}
+                <button
+                  onClick={() => setIsMuted(!isMuted)}
+                  className="absolute bottom-4 left-4 bg-[#D4AF37]/90 hover:bg-[#D4AF37] text-[#2C2C2C] p-3 rounded-full backdrop-blur-sm transition-all shadow-lg"
+                  aria-label={isMuted ? "Unmute video" : "Mute video"}
+                >
+                  {isMuted ? (
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                    </svg>
+                  ) : (
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                  )}
+                </button>
+
+                {/* Play/Pause Button */}
+                <button
+                  onClick={(e) => {
+                    const video = e.currentTarget.parentElement?.querySelector('video');
+                    if (video) {
+                      if (video.paused) {
+                        video.play();
+                      } else {
+                        video.pause();
+                      }
+                    }
+                  }}
+                  className="absolute bottom-4 right-4 bg-[#D4AF37]/90 hover:bg-[#D4AF37] text-[#2C2C2C] p-3 rounded-full backdrop-blur-sm transition-all shadow-lg"
+                  aria-label="Play/Pause video"
+                >
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Video Caption */}
+              <div className="bg-gradient-to-r from-[#D4AF37] to-[#C19B2E] text-[#2C2C2C] p-4 text-center">
+                <p className="text-sm font-bold">
+                  ⚡ Watch how Glimmr analyzes your style in just a few clicks!
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Three Steps Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Card 1: Upload Photos */}
-            <div className="rounded-2xl p-7 text-center bg-transparent border-3 border-black/20 shadow-xl">
-              <div className="text-6xl mb-4">📸</div>
-              <h3 className="text-xl font-bold text-black mb-3">
-                1. Upload Photos
-              </h3>
-              <p className="text-base text-black font-semibold">
-                Share a few photos of yourself. Our AI analyzes your features, coloring, and current style.
-              </p>
-            </div>
-
-            {/* Card 2: Get Analysis */}
             <div className="rounded-2xl p-7 text-center bg-transparent border-3 border-black/20 shadow-xl">
               <div className="text-6xl mb-4">✨</div>
               <h3 className="text-xl font-bold text-black mb-3">

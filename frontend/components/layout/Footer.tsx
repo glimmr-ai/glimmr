@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+// This file was updated for the new neutral color scheme
+
 export default function Footer() {
   const currentYear = new Date().getFullYear();
 

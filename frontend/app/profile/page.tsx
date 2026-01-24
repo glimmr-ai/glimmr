@@ -250,7 +250,7 @@ export default function ProfilePage() {
             onClick={() => setActiveTab('overview')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
               activeTab === 'overview'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
@@ -260,7 +260,7 @@ export default function ProfilePage() {
             onClick={() => setActiveTab('history')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
               activeTab === 'history'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
@@ -273,7 +273,7 @@ export default function ProfilePage() {
             onClick={() => setActiveTab('settings')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
               activeTab === 'settings'
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
           >
@@ -288,7 +288,7 @@ export default function ProfilePage() {
             <Card className="p-6">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-4">
-                  <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center text-white text-3xl font-bold">
+                  <div className="w-20 h-20 bg-gradient-to-br from-primary-500 to-primary-400 rounded-full flex items-center justify-center text-white text-3xl font-bold">
                     {user?.name?.charAt(0).toUpperCase()}
                   </div>
                   <div>
@@ -308,13 +308,13 @@ export default function ProfilePage() {
             {/* Stats Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <Card className="p-6 text-center">
-                <div className="text-4xl font-bold text-purple-600">
+                <div className="text-4xl font-bold text-primary-600">
                   {user?.stats?.totalSessions || sessions.length}
                 </div>
                 <p className="text-gray-600 mt-2">Style Analyses</p>
               </Card>
               <Card className="p-6 text-center">
-                <div className="text-4xl font-bold text-pink-600">
+                <div className="text-4xl font-bold text-primary-600">
                   {user?.stats?.totalPhotos || sessions.reduce((acc, s) => acc + s.photos.length, 0)}
                 </div>
                 <p className="text-gray-600 mt-2">Photos Analyzed</p>
@@ -399,7 +399,7 @@ export default function ProfilePage() {
                 {sessions.map((session) => (
                   <Card key={session._id} className="overflow-hidden hover:shadow-lg transition-shadow">
                     {/* Session Preview Image */}
-                    <div className="h-32 bg-gradient-to-br from-purple-100 to-pink-100 relative">
+                    <div className="h-32 bg-gradient-to-br from-primary-100 to-primary-100 relative">
                       {session.photos[0] && (
                         <img 
                           src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || ''}${session.photos[0]}`}
@@ -451,9 +451,9 @@ export default function ProfilePage() {
                             <span className="text-gray-600">Confidence</span>
                             <span className="font-medium">{session.analysis.confidence}%</span>
                           </div>
-                          <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div className="w-full bg-gray-200 rounded-full h-2">
                             <div 
-                              className="bg-gradient-to-r from-purple-500 to-pink-500 h-2 rounded-full"
+                              className="bg-gradient-to-r from-primary-500 to-primary-400 h-2 rounded-full"
                               style={{ width: `${session.analysis.confidence}%` }}
                             />
                           </div>
@@ -500,7 +500,7 @@ export default function ProfilePage() {
                       type="text"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
-                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                     />
                     <p className="text-sm text-gray-500 self-center">Use the "Save Changes" button below to persist.</p>
                   </div>
@@ -536,7 +536,7 @@ export default function ProfilePage() {
                         <button
                           key={s}
                           onClick={() => toggleArrayValue(stylePreferences, setStylePreferences, s)}
-                          className={`px-3 py-1 rounded-full border ${stylePreferences.includes(s) ? 'bg-purple-600 text-white' : 'bg-white text-gray-700'}`}
+                          className={`px-3 py-1 rounded-full border ${stylePreferences.includes(s) ? 'bg-primary-600 text-white' : 'bg-white text-gray-700'}`}
                         >
                           {s}
                         </button>
@@ -596,7 +596,7 @@ export default function ProfilePage() {
                         <button
                           key={r}
                           onClick={() => toggleArrayValue(preferredRetailers, setPreferredRetailers, r)}
-                          className={`px-3 py-1 rounded-full border ${preferredRetailers.includes(r) ? 'bg-purple-600 text-white' : 'bg-white text-gray-700'}`}
+                          className={`px-3 py-1 rounded-full border ${preferredRetailers.includes(r) ? 'bg-primary-600 text-white' : 'bg-white text-gray-700'}`}
                         >{r}</button>
                       ))}
                     </div>
@@ -609,7 +609,7 @@ export default function ProfilePage() {
                         <button
                           key={o}
                           onClick={() => toggleArrayValue(occasions, setOccasions, o)}
-                          className={`px-3 py-1 rounded-full border ${occasions.includes(o) ? 'bg-purple-600 text-white' : 'bg-white text-gray-700'}`}
+                          className={`px-3 py-1 rounded-full border ${occasions.includes(o) ? 'bg-primary-600 text-white' : 'bg-white text-gray-700'}`}
                         >{o}</button>
                       ))}
                     </div>

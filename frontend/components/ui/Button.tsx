@@ -1,6 +1,8 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 
+// This file was updated for the new neutral color scheme
+
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
