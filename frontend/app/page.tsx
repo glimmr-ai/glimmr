@@ -165,6 +165,17 @@ export default function HomePage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Card 1: Upload Photos */}
             <div className="rounded-2xl p-7 text-center bg-transparent border-3 border-black/20 shadow-xl">
+              <div className="text-6xl mb-4">📸</div>
+              <h3 className="text-xl font-bold text-black mb-3">
+                1. Upload Photos
+              </h3>
+              <p className="text-base text-black font-semibold">
+                Share a few photos of yourself. Our AI analyzes your features, coloring, and current style.
+              </p>
+            </div>
+
+            {/* Card 2: Get Analysis */}
+            <div className="rounded-2xl p-7 text-center bg-transparent border-3 border-black/20 shadow-xl">
               <div className="text-6xl mb-4">✨</div>
               <h3 className="text-xl font-bold text-black mb-3">
                 2. Get Analysis

@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import NailDesign from '../models/NailDesign.js';
 import User from '../models/User.js';
+import ArtistSubmission from '../models/ArtistSubmission.js';
 import { analyzeNailDesign } from '../services/nailVisionAnalysis.js';
 import { generateNailDesigns, regenerateNailDesign } from '../services/nailDesignGeneration.js';
 import { getNailProductRecommendations } from '../services/nailProductRecommendations.js';
@@ -673,6 +674,72 @@ router.post('/design/:designId/share', authenticate, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to share design: ' + error.message
+    });
+  }
+});
+
+// POST /api/nails/artists/submit - Submit Instagram nail artist for approval
+router.post('/artists/submit', async (req, res) => {
+  try {
+    const {
+      name,
+      instagramHandle,
+      location,
+      specialties,
+      bio,
+      portfolioImages,
+      availableForMobileService,
+      submitterEmail
+    } = req.body;
+
+    console.log('📝 Instagram nail artist submission:', { name, instagramHandle });
+
+    // Validation
+    if (!name || !instagramHandle) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name and Instagram handle are required'
+      });
+    }
+
+    // Clean Instagram handle
+    const cleanHandle = instagramHandle.replace('@', '').trim();
+
+    // Create and save artist submission to database
+    const artistSubmission = new ArtistSubmission({
+      name,
+      instagramHandle: cleanHandle,
+      instagramUrl: `https://instagram.com/${cleanHandle}`,
+      location,
+      artistType: 'nail_artist',
+      specialties: Array.isArray(specialties) ? specialties :
+                   (typeof specialties === 'string' ? specialties.split(',').map(s => s.trim()).filter(Boolean) : []),
+      bio: bio || '',
+      portfolioImages: Array.isArray(portfolioImages) ? portfolioImages : [],
+      availableForMobileService: availableForMobileService === true,
+      submitterEmail: submitterEmail || null,
+      submittedBy: req.userId || null, // If user is logged in
+      approved: false // Requires admin approval
+    });
+
+    const savedSubmission = await artistSubmission.save();
+    console.log('✅ Nail artist submission saved to database:', savedSubmission._id);
+
+    res.json({
+      success: true,
+      message: 'Thank you! Your artist submission is pending approval. We\'ll review it and add them to our directory soon.',
+      submission: {
+        id: savedSubmission._id,
+        name: savedSubmission.name,
+        instagramHandle: savedSubmission.instagramHandle
+      }
+    });
+
+  } catch (error) {
+    console.error('Nail artist submission error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to submit artist: ' + error.message
     });
   }
 });
