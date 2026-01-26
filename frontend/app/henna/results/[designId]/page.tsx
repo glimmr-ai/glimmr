@@ -430,7 +430,9 @@ export default function HennaResultsPage() {
                     <div className="pt-6 border-t border-gray-200">
                       <h3 className="font-semibold text-gray-900 mb-3">Rate This Design</h3>
                       {userRatings[selectedDesign] && (
-                        <p className="text-green-600 mb-2 text-sm">Thanks for your feedback!</p>
+                        <div className="mb-3 p-3 bg-green-100 border border-green-300 rounded-lg animate-pulse">
+                          <p className="text-green-800 font-semibold text-center">✓ Thanks for your feedback!</p>
+                        </div>
                       )}
                       <div className="flex gap-2">
                         <button
@@ -452,12 +454,7 @@ export default function HennaResultsPage() {
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            console.log('Neutral button clicked!', { isRating, hasImage: !!currentDesign.imageUrl, selectedDesign, disabled: isRating || !currentDesign.imageUrl });
-                            if (!isRating && currentDesign.imageUrl) {
-                              handleRating('neutral');
-                            } else {
-                              console.warn('Button click blocked:', { isRating, hasImage: !!currentDesign.imageUrl });
-                            }
+                            handleRating('neutral');
                           }}
                           disabled={isRating || !currentDesign.imageUrl}
                           className={`px-4 py-2 rounded-lg font-bold transition-all z-10 ${

@@ -185,10 +185,16 @@ Text Description: "${textDescription}"
 ${optionsText}
 
 === INSTRUCTIONS ===
-**CRITICAL**: If the user selected MULTIPLE body parts (e.g., "hands, feet, arms"), you MUST create separate design recommendations for EACH body part. For example:
-- If user wants "hands + feet", provide at least 2 designs for hands AND 2 designs for feet (minimum 4 total)
-- If user wants "hands + feet + arms", provide designs for all three body parts
-- Each design MUST specify its "bodyPart" field to indicate which body part it's for
+**CRITICAL - MULTIPLE BODY PARTS REQUIREMENT**: If the user selected MULTIPLE body parts (e.g., "hands, feet, arms"), you MUST create SEPARATE design recommendations for EACH body part:
+- If user wants "hands + feet", provide AT LEAST 2 designs for hands AND AT LEAST 2 designs for feet (minimum 4 total)
+- If user wants "hands + feet + arms", provide AT LEAST 2 designs for EACH: hands (2+), feet (2+), and arms (2+) (minimum 6 total)
+- Each design MUST have a "bodyPart" field that EXACTLY matches one of the selected body parts
+- DO NOT create generic designs that mention multiple body parts - each design is for ONE specific body part
+- The "bodyPart" field MUST use the exact same terminology as the user's selection (e.g., if user selected "hands", use "hands" not "hand")
+
+**MINIMUM DESIGN COUNT**:
+- Single body part: provide 3-4 design options
+- Multiple body parts: provide AT LEAST 2 designs per body part (more is better)
 
 Provide personalized henna design recommendations based on:
 1. Body part (hands, feet, arms, etc.) and desired coverage - CREATE SEPARATE DESIGNS FOR EACH SELECTED BODY PART
@@ -208,7 +214,11 @@ For each design:
 - Consider the occasion and outfit (if provided)
 
 === RETURN FORMAT ===
-Return valid JSON ONLY (no markdown, no code blocks):
+Return valid JSON ONLY (no markdown, no code blocks).
+
+**IMPORTANT NOTE**: The example below shows designs for multiple body parts (hands, feet, arms) for illustration.
+- If the user selected ONLY ONE body part, provide 3-4 designs all for that same body part
+- If the user selected MULTIPLE body parts, provide AT LEAST 2 designs for EACH body part (as shown in the example)
 
 {
   "contentSafe": true,

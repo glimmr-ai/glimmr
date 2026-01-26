@@ -330,7 +330,7 @@ export default function HennaPage() {
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
             <h2 className="text-2xl font-bold text-black mb-2">
-              Inspiration Photos <span className="text-black font-bold">(Optional)</span>
+              Inspiration Photos <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
             <p className="text-black font-semibold mb-4">
               Upload photos of henna designs you like. Our AI will understand your style preferences.
@@ -352,7 +352,7 @@ export default function HennaPage() {
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
             <h2 className="text-2xl font-bold text-black mb-2">
-              Photo of Body Part <span className="text-black font-bold">(Optional but Recommended)</span>
+              Photo of Body Part <span className="text-sm font-semibold text-gray-600">(optional, recommended)</span>
             </h2>
             <p className="text-black font-semibold mb-4">
               Upload a photo of your hand/foot/arm to help us predict henna stain color and customize the design to your skin tone.
@@ -376,7 +376,7 @@ export default function HennaPage() {
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
             <h2 className="text-2xl font-bold text-black mb-2">
-              Upload Your Outfit Photo <span className="text-black font-bold">(Optional)</span>
+              Upload Your Outfit Photo <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
             <p className="text-black font-semibold mb-4">
               Planning henna for a wedding or special event? Upload your outfit photo to get designs that match your colors and style!
@@ -400,7 +400,7 @@ export default function HennaPage() {
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
             <h2 className="text-2xl font-bold text-black mb-4">
-              Where do you want henna? <span className="text-sm text-gray-500">(select all that apply)</span>
+              Where do you want henna? <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
             <div className="grid grid-cols-2 gap-3">
               {bodyPartOptions.map(part => (
@@ -501,7 +501,9 @@ export default function HennaPage() {
           <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
-            <h2 className="text-2xl font-bold text-black mb-4">Design Style (select all that apply)</h2>
+            <h2 className="text-2xl font-bold text-black mb-4">
+              Design Style <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
+            </h2>
             <div className="grid grid-cols-2 gap-3">
               {designStyles.map(style => (
                 <button
@@ -569,7 +571,9 @@ export default function HennaPage() {
           <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
-            <h2 className="text-2xl font-bold text-black mb-4">Pattern Preferences (select all that apply)</h2>
+            <h2 className="text-2xl font-bold text-black mb-4">
+              Pattern Preferences <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
+            </h2>
             <div className="grid grid-cols-2 gap-3">
               {patternOptions.map(pattern => (
                 <button
@@ -638,7 +642,7 @@ export default function HennaPage() {
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
           }}>
             <h2 className="text-2xl font-bold text-black mb-2">
-              Find Nearby Henna Artists <span className="text-black font-bold">(Optional)</span>
+              Find Nearby Henna Artists <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
             <p className="text-black font-semibold mb-4">
               Get recommendations for henna artists and mehndi specialists near you

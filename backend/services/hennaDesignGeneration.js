@@ -33,6 +33,8 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
     ? suggestedDesigns
     : suggestedDesigns.slice(0, maxDesigns);
 
+  console.log(`   📸 Generating images for ${designsToGenerate.length} design${designsToGenerate.length !== 1 ? 's' : ''}`);
+
   // Generate images for each design
   for (let i = 0; i < designsToGenerate.length; i++) {
     const design = designsToGenerate[i];
@@ -86,7 +88,7 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
       const designResult = {
         ...design,
         imageUrl: primaryImageUrl,
-        alternativeImages: alternativeImageUrls, // Additional angles/views
+        alternativeImages: alternativeImageUrls, // Additional angles/views for THIS design
         generatedAt: new Date()
       };
 
@@ -97,7 +99,7 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
         results.alternativeDesigns.push(designResult);
       }
 
-      console.log(`      ✅ Generated: ${primaryImageUrl?.substring(0, 50)}... (${imageUrls.length} images total)`);
+      console.log(`      ✅ Generated: ${imageUrls[0]?.substring(0, 50)}... (${imageUrls.length} image${imageUrls.length !== 1 ? 's' : ''} total)`);
 
     } catch (error) {
       console.error(`      ❌ Failed to generate design ${i + 1}:`, error.message);

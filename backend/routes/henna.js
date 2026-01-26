@@ -199,6 +199,44 @@ router.post('/analyze', authenticate, upload.fields([
       });
     }
 
+    // Validate that we have designs for all requested body parts
+    const requestedBodyParts = options?.bodyParts || [];
+    if (requestedBodyParts.length > 1) {
+      // Count designs per body part
+      const designsByBodyPart = {};
+      analysis.suggestedDesigns.forEach(design => {
+        const bodyPart = design.bodyPart || 'unknown';
+        designsByBodyPart[bodyPart] = (designsByBodyPart[bodyPart] || 0) + 1;
+      });
+
+      // Check if we have at least one design per requested body part
+      const missingBodyParts = requestedBodyParts.filter(part => !designsByBodyPart[part]);
+      if (missingBodyParts.length > 0) {
+        console.warn(`⚠️ AI did not generate designs for all body parts. Missing: ${missingBodyParts.join(', ')}`);
+        console.log('   Designs by body part:', designsByBodyPart);
+        console.log('   Requested body parts:', requestedBodyParts);
+
+        // Add placeholder designs for missing body parts by duplicating similar designs
+        missingBodyParts.forEach(missingPart => {
+          // Find a design from another body part to use as template
+          const templateDesign = analysis.suggestedDesigns[0];
+          if (templateDesign) {
+            const newDesign = {
+              ...templateDesign,
+              bodyPart: missingPart,
+              title: templateDesign.title.replace(/hands?|feet|arms?|legs?/gi, missingPart),
+              description: templateDesign.description.replace(/hands?|feet|arms?|legs?/gi, missingPart),
+              bestFor: `${missingPart} henna design`
+            };
+            analysis.suggestedDesigns.push(newDesign);
+            console.log(`   ✅ Added design for missing body part: ${missingPart}`);
+          }
+        });
+      }
+
+      console.log(`📊 Final design count: ${analysis.suggestedDesigns.length} designs for ${requestedBodyParts.length} body parts`);
+    }
+
     // Step 2: Generate henna design images (generate all for multiple body parts)
     const generationResults = await generateHennaDesigns(
       analysis.suggestedDesigns,
