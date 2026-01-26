@@ -18,8 +18,9 @@ export default function NailResultsPage() {
   const [designData, setDesignData] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<'designs' | 'products' | 'salons'>('designs');
   const [selectedDesignIndex, setSelectedDesignIndex] = useState(0);
-  const [userRating, setUserRating] = useState<string | null>(null);
+  const [userRatings, setUserRatings] = useState<Record<number, string>>({});
   const [isRating, setIsRating] = useState(false);
+  const [regenerating, setRegenerating] = useState<number | null>(null);
 
   useEffect(() => {
     const fetchDesign = async () => {
@@ -42,7 +43,9 @@ export default function NailResultsPage() {
   }, [designId]);
 
   const handleRegenerate = async (index: number) => {
+    setRegenerating(index);
     try {
+      await new Promise(resolve => setTimeout(resolve, 100));
       const response = await axios.post(
         getApiUrl(`nails/design/${designId}/regenerate`),
         { designIndex: index },
@@ -56,6 +59,8 @@ export default function NailResultsPage() {
     } catch (err: any) {
       console.error('Failed to regenerate:', err);
       alert('Failed to regenerate design. Please try again.');
+    } finally {
+      setRegenerating(null);
     }
   };
 
@@ -90,7 +95,15 @@ export default function NailResultsPage() {
         { headers: getAuthHeaders() }
       );
 
-      setUserRating(rating);
+      setUserRatings(prev => ({ ...prev, [selectedDesignIndex]: rating }));
+      setTimeout(() => {
+        setUserRatings(prev => {
+          const updated = { ...prev };
+          delete updated[selectedDesignIndex];
+          return updated;
+        });
+      }, 3000);
+
       // Show success feedback
       const messages = {
         like: '💕 Thanks for the feedback! Glad you love this design!',
@@ -157,7 +170,11 @@ export default function NailResultsPage() {
   const currentDesign = designData.suggestedDesigns[selectedDesignIndex];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-50 via-white to-purple-50 pt-24 pb-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-cover bg-center bg-fixed relative pt-24 pb-12 px-4 sm:px-6 lg:px-8" style={{
+      backgroundImage: 'url(/vanity-bg.png)',
+      imageRendering: 'crisp-edges',
+      background: 'url(/vanity-bg.png) center center / cover fixed'
+    }}>
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="text-center mb-8">
@@ -175,7 +192,7 @@ export default function NailResultsPage() {
                 : 'bg-white text-gray-600 hover:bg-pink-50'
             }`}
           >
-            Designs ({designData.suggestedDesigns?.length || 0})
+            Designs ({designData.suggestedDesigns?.filter((d: any) => d.imageUrl).length || 0})
           </button>
           <button
             onClick={() => setActiveTab('products')}
@@ -203,7 +220,7 @@ export default function NailResultsPage() {
         {activeTab === 'designs' && (
           <div className="space-y-8">
             {/* Main Design Display */}
-            <div className="bg-white rounded-2xl shadow-xl p-8">
+            <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Image */}
                 <div>
@@ -228,9 +245,24 @@ export default function NailResultsPage() {
                     </button>
                     <button
                       onClick={() => handleRegenerate(selectedDesignIndex)}
-                      className="flex-1 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600"
+                      disabled={regenerating === selectedDesignIndex}
+                      className={`flex-1 py-2 rounded-lg font-semibold transition-all ${
+                        regenerating === selectedDesignIndex
+                          ? 'bg-purple-300 text-purple-900 cursor-wait animate-pulse'
+                          : 'bg-purple-500 hover:bg-purple-600 text-white'
+                      }`}
                     >
-                      🔄 Regenerate
+                      {regenerating === selectedDesignIndex ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin h-5 w-5 text-purple-900" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                          </svg>
+                          <span className="font-bold">Regenerating...</span>
+                        </span>
+                      ) : (
+                        '🔄 Regenerate'
+                      )}
                     </button>
                   </div>
                 </div>
@@ -293,7 +325,7 @@ export default function NailResultsPage() {
                           onClick={() => handleRating('like')}
                           disabled={isRating || !currentDesign.imageUrl}
                           className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                            userRating === 'like'
+                            userRatings[selectedDesignIndex] === 'like'
                               ? 'bg-green-200 text-green-800 ring-2 ring-green-400'
                               : 'bg-green-100 text-green-700 hover:bg-green-200'
                           } disabled:opacity-50 disabled:cursor-not-allowed`}
@@ -304,7 +336,7 @@ export default function NailResultsPage() {
                           onClick={() => handleRating('neutral')}
                           disabled={isRating || !currentDesign.imageUrl}
                           className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                            userRating === 'neutral'
+                            userRatings[selectedDesignIndex] === 'neutral'
                               ? 'bg-yellow-200 text-yellow-800 ring-2 ring-yellow-400'
                               : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
                           } disabled:opacity-50 disabled:cursor-not-allowed`}
@@ -315,7 +347,7 @@ export default function NailResultsPage() {
                           onClick={() => handleRating('dislike')}
                           disabled={isRating || !currentDesign.imageUrl}
                           className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                            userRating === 'dislike'
+                            userRatings[selectedDesignIndex] === 'dislike'
                               ? 'bg-red-200 text-red-800 ring-2 ring-red-400'
                               : 'bg-red-100 text-red-700 hover:bg-red-200'
                           } disabled:opacity-50 disabled:cursor-not-allowed`}
@@ -323,7 +355,7 @@ export default function NailResultsPage() {
                           👎 Not for me
                         </button>
                       </div>
-                      {userRating && (
+                      {userRatings[selectedDesignIndex] && (
                         <p className="text-sm text-gray-600 mt-2">✓ Thanks for your feedback!</p>
                       )}
                     </div>
@@ -332,9 +364,31 @@ export default function NailResultsPage() {
               </div>
             </div>
 
+            {/* Other Design Options - Only show designs that have finished generating */}
+            {designData.suggestedDesigns?.filter((d: any, idx: number) => d.imageUrl && idx !== selectedDesignIndex).length > 0 && (
+              <div>
+                <h3 className="text-2xl font-bold text-gray-900 mb-4">Other Options</h3>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  {designData.suggestedDesigns
+                    .map((design: any, idx: number) => ({ design, idx }))
+                    .filter(({ design, idx }: any) => design.imageUrl && idx !== selectedDesignIndex)
+                    .map(({ design, idx: actualIdx }: any) => (
+                      <button
+                        key={actualIdx}
+                        onClick={() => setSelectedDesignIndex(actualIdx)}
+                        className="p-4 rounded-lg border-2 border-gray-200 hover:border-pink-300 transition-all"
+                      >
+                        <img src={design.imageUrl} alt={design.title} className="w-full rounded mb-2" />
+                        <p className="text-sm font-semibold text-gray-900">{design.title}</p>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+
             {/* Skin Analysis Section */}
             {designData.analysis?.skinAnalysis && (
-              <div className="bg-white rounded-2xl shadow-xl p-8">
+              <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
                 <h3 className="text-2xl font-bold text-gray-900 mb-6">✨ Your Skin Analysis</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {/* Skin Tone & Undertones */}
@@ -476,34 +530,12 @@ export default function NailResultsPage() {
                 </div>
               </div>
             )}
-
-            {/* Other Design Options - Only show designs that have finished generating */}
-            {designData.suggestedDesigns?.filter((d: any, idx: number) => d.imageUrl && idx !== selectedDesignIndex).length > 0 && (
-              <div>
-                <h3 className="text-2xl font-bold text-gray-900 mb-4">Other Options</h3>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {designData.suggestedDesigns
-                    .map((design: any, idx: number) => ({ design, idx }))
-                    .filter(({ design, idx }: any) => design.imageUrl && idx !== selectedDesignIndex)
-                    .map(({ design, idx: actualIdx }: any) => (
-                      <button
-                        key={actualIdx}
-                        onClick={() => setSelectedDesignIndex(actualIdx)}
-                        className="p-4 rounded-lg border-2 border-gray-200 hover:border-pink-300 transition-all"
-                      >
-                        <img src={design.imageUrl} alt={design.title} className="w-full rounded mb-2" />
-                        <p className="text-sm font-semibold text-gray-900">{design.title}</p>
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
         {/* Products Tab */}
         {activeTab === 'products' && (
-          <div className="bg-white rounded-2xl shadow-xl p-8">
+          <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
             <h2 className="text-2xl font-bold text-gray-900 mb-6">Recommended Products</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {designData.productRecommendations?.map((product: any, idx: number) => (
@@ -537,7 +569,7 @@ export default function NailResultsPage() {
 
         {/* Salons Tab */}
         {activeTab === 'salons' && (
-          <div className="bg-white rounded-2xl shadow-xl p-8">
+          <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
             {/* Submit Artist CTA */}
             <div className="mb-6 bg-gradient-to-r from-pink-50 to-purple-50 rounded-2xl p-6 border border-pink-200">
               <div className="flex items-center justify-between">

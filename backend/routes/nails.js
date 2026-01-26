@@ -155,8 +155,8 @@ router.get('/my-designs', authenticate, async (req, res) => {
 // POST /api/nails/analyze - Upload photos + options + text, return analysis & generated design
 router.post('/analyze', authenticate, upload.fields([
   { name: 'photos', maxCount: 5 },
-  { name: 'handPhoto', maxCount: 1 },
-  { name: 'outfitPhoto', maxCount: 1 }
+  { name: 'handPhoto', maxCount: 5 },
+  { name: 'outfitPhoto', maxCount: 3 }
 ]), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('\n💅 === NAIL DESIGN ANALYSIS REQUEST ===');
@@ -184,12 +184,12 @@ router.post('/analyze', authenticate, upload.fields([
 
     // Get photo paths
     const photoPaths = req.files?.photos ? req.files.photos.map(file => file.path) : [];
-    const handPhotoPath = req.files?.handPhoto ? req.files.handPhoto[0].path : null;
-    const outfitPhotoPath = req.files?.outfitPhoto ? req.files.outfitPhoto[0].path : null;
+    const handPhotoPaths = req.files?.handPhoto ? req.files.handPhoto.map(file => file.path) : [];
+    const outfitPhotoPaths = req.files?.outfitPhoto ? req.files.outfitPhoto.map(file => file.path) : [];
 
     console.log(`   Photos: ${photoPaths.length}`);
-    console.log(`   Hand Photo: ${handPhotoPath ? 'Yes' : 'No'}`);
-    console.log(`   Outfit Photo: ${outfitPhotoPath ? 'Yes' : 'No'}`);
+    console.log(`   Hand Photos: ${handPhotoPaths.length}`);
+    console.log(`   Outfit Photos: ${outfitPhotoPaths.length}`);
     console.log(`   Text: "${textDescription.substring(0, 50)}..."`);
     console.log(`   Options: ${options ? JSON.stringify(options) : 'none'}`);
     console.log(`   Location: ${location ? `${location.lat}, ${location.lng}` : 'none'}`);
@@ -200,8 +200,8 @@ router.post('/analyze', authenticate, upload.fields([
     // Step 1: Analyze nail design with AI
     const analysis = await analyzeNailDesign({
       photoPaths,
-      handPhotoPath,
-      outfitPhotoPath,
+      handPhotoPaths,
+      outfitPhotoPaths,
       textDescription,
       predefinedOptions: options,
       userId: req.userId,
@@ -268,16 +268,26 @@ router.post('/analyze', authenticate, upload.fields([
           filename: path.basename(p),
           uploadedAt: new Date()
         })),
-        handPhoto: handPhotoPath ? {
-          url: handPhotoPath,
-          filename: path.basename(handPhotoPath),
+        handPhoto: handPhotoPaths.length > 0 ? {
+          url: handPhotoPaths[0],
+          filename: path.basename(handPhotoPaths[0]),
           uploadedAt: new Date()
         } : undefined,
-        outfitPhoto: outfitPhotoPath ? {
-          url: outfitPhotoPath,
-          filename: path.basename(outfitPhotoPath),
+        handPhotos: handPhotoPaths.map(p => ({
+          url: p,
+          filename: path.basename(p),
+          uploadedAt: new Date()
+        })),
+        outfitPhoto: outfitPhotoPaths.length > 0 ? {
+          url: outfitPhotoPaths[0],
+          filename: path.basename(outfitPhotoPaths[0]),
           uploadedAt: new Date()
         } : undefined,
+        outfitPhotos: outfitPhotoPaths.map(p => ({
+          url: p,
+          filename: path.basename(p),
+          uploadedAt: new Date()
+        })),
         predefinedOptions: options,
         textDescription,
         inspirationLinks: []

@@ -134,8 +134,8 @@ router.get('/my-designs', authenticate, async (req, res) => {
 // POST /api/henna/analyze - Upload photos + options + text, return analysis & generated design
 router.post('/analyze', authenticate, upload.fields([
   { name: 'photos', maxCount: 5 },
-  { name: 'bodyPartPhoto', maxCount: 1 },
-  { name: 'outfitPhoto', maxCount: 1 }
+  { name: 'bodyPartPhoto', maxCount: 5 },
+  { name: 'outfitPhoto', maxCount: 3 }
 ]), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('\n🎨 === HENNA DESIGN ANALYSIS REQUEST ===');
@@ -165,12 +165,12 @@ router.post('/analyze', authenticate, upload.fields([
 
     // Get photo paths
     const photoPaths = req.files?.photos ? req.files.photos.map(file => file.path) : [];
-    const bodyPartPhotoPath = req.files?.bodyPartPhoto ? req.files.bodyPartPhoto[0].path : null;
-    const outfitPhotoPath = req.files?.outfitPhoto ? req.files.outfitPhoto[0].path : null;
+    const bodyPartPhotoPaths = req.files?.bodyPartPhoto ? req.files.bodyPartPhoto.map(file => file.path) : [];
+    const outfitPhotoPaths = req.files?.outfitPhoto ? req.files.outfitPhoto.map(file => file.path) : [];
 
     console.log(`   Photos: ${photoPaths.length}`);
-    console.log(`   Body Part Photo: ${bodyPartPhotoPath ? 'Yes' : 'No'}`);
-    console.log(`   Outfit Photo: ${outfitPhotoPath ? 'Yes' : 'No'}`);
+    console.log(`   Body Part Photos: ${bodyPartPhotoPaths.length}`);
+    console.log(`   Outfit Photos: ${outfitPhotoPaths.length}`);
     console.log(`   Text: "${textDescription.substring(0, 50)}..."`);
     console.log(`   Options: ${options ? JSON.stringify(options) : 'none'}`);
     console.log(`   Location: ${location ? `${location.lat}, ${location.lng}` : 'none'}`);
@@ -181,8 +181,8 @@ router.post('/analyze', authenticate, upload.fields([
     // Step 1: Analyze henna design with AI
     const analysis = await analyzeHennaDesign({
       photoPaths,
-      bodyPartPhotoPath,
-      outfitPhotoPath,
+      bodyPartPhotoPaths,
+      outfitPhotoPaths,
       textDescription,
       predefinedOptions: options,
       userId: req.userId,
@@ -246,16 +246,26 @@ router.post('/analyze', authenticate, upload.fields([
           filename: path.basename(p),
           uploadedAt: new Date()
         })),
-        bodyPartPhoto: bodyPartPhotoPath ? {
-          url: bodyPartPhotoPath,
-          filename: path.basename(bodyPartPhotoPath),
+        bodyPartPhoto: bodyPartPhotoPaths.length > 0 ? {
+          url: bodyPartPhotoPaths[0],
+          filename: path.basename(bodyPartPhotoPaths[0]),
           uploadedAt: new Date()
         } : undefined,
-        outfitPhoto: outfitPhotoPath ? {
-          url: outfitPhotoPath,
-          filename: path.basename(outfitPhotoPath),
+        bodyPartPhotos: bodyPartPhotoPaths.map(p => ({
+          url: p,
+          filename: path.basename(p),
+          uploadedAt: new Date()
+        })),
+        outfitPhoto: outfitPhotoPaths.length > 0 ? {
+          url: outfitPhotoPaths[0],
+          filename: path.basename(outfitPhotoPaths[0]),
           uploadedAt: new Date()
         } : undefined,
+        outfitPhotos: outfitPhotoPaths.map(p => ({
+          url: p,
+          filename: path.basename(p),
+          uploadedAt: new Date()
+        })),
         predefinedOptions: options,
         textDescription,
         inspirationLinks: []

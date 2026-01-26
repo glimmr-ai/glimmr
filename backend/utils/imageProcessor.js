@@ -52,17 +52,26 @@ export function generateCacheKey(imageHashes) {
  */
 export function compressUploadedImages(maxDimension = 1024, quality = 85) {
   return async (req, res, next) => {
-    if (!req.files || req.files.length === 0) {
+    if (!req.files) {
       return next();
     }
 
     try {
-      console.log('📦 Compressing', req.files.length, 'images...');
+      // Handle both single array and fields object
+      const allFiles = Array.isArray(req.files)
+        ? req.files
+        : Object.values(req.files).flat();
+
+      if (allFiles.length === 0) {
+        return next();
+      }
+
+      console.log('📦 Compressing', allFiles.length, 'images...');
       const startTime = Date.now();
       let totalOriginalSize = 0;
       let totalCompressedSize = 0;
 
-      for (const file of req.files) {
+      for (const file of allFiles) {
         const originalStats = await fs.stat(file.path);
         totalOriginalSize += originalStats.size;
 

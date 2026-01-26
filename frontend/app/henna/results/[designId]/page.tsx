@@ -95,7 +95,7 @@ export default function HennaResultsPage() {
   const [selectedDesign, setSelectedDesign] = useState(0);
   const [activeTab, setActiveTab] = useState<'designs' | 'diy' | 'artists'>('designs');
   const [regenerating, setRegenerating] = useState<number | null>(null);
-  const [userRating, setUserRating] = useState<string | null>(null);
+  const [userRatings, setUserRatings] = useState<Record<number, string>>({});
   const [isRating, setIsRating] = useState(false);
 
   useEffect(() => {
@@ -195,8 +195,14 @@ export default function HennaResultsPage() {
       });
 
       if (response.ok) {
-        setUserRating(ratingType);
-        setTimeout(() => setUserRating(null), 2000);
+        setUserRatings(prev => ({ ...prev, [selectedDesign]: ratingType }));
+        setTimeout(() => {
+          setUserRatings(prev => {
+            const updated = { ...prev };
+            delete updated[selectedDesign];
+            return updated;
+          });
+        }, 2000);
       }
     } catch (error) {
       console.error('Rating error:', error);
@@ -262,7 +268,11 @@ export default function HennaResultsPage() {
   const currentDesign = design.suggestedDesigns[selectedDesign];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-red-50 to-pink-50">
+    <div className="min-h-screen bg-cover bg-center bg-fixed relative" style={{
+      backgroundImage: 'url(/vanitybg.png)',
+      imageRendering: 'crisp-edges',
+      background: 'url(/vanitybg.png) center center / cover fixed'
+    }}>
       <div className="max-w-7xl mx-auto px-4 pt-24 pb-8">
 
         {/* Header */}
@@ -274,7 +284,7 @@ export default function HennaResultsPage() {
             ← Back to Henna Generator
           </button>
           <h1 className="text-4xl font-bold text-gray-900 mb-2">Your Personalized Henna Designs</h1>
-          <p className="text-gray-600">
+          <p className="text-black font-semibold">
             {design.analysis.culturalSignificance}
           </p>
         </div>
@@ -318,7 +328,7 @@ export default function HennaResultsPage() {
           <div className="space-y-8">
 
             {/* Main Design Display with Side-by-Side Layout */}
-            <div className="bg-white rounded-2xl shadow-xl p-8">
+            <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Image */}
                 <div>
@@ -368,18 +378,18 @@ export default function HennaResultsPage() {
                 {/* Details */}
                 <div>
                   <h2 className="text-3xl font-bold text-gray-900 mb-4">{currentDesign.title}</h2>
-                  <p className="text-gray-700 mb-6">{currentDesign.description}</p>
+                  <p className="text-black font-semibold mb-6">{currentDesign.description}</p>
 
                   <div className="space-y-4">
                     <div>
                       <h3 className="font-semibold text-gray-900 mb-2">Why This Design?</h3>
-                      <p className="text-gray-600">{currentDesign.reasoning}</p>
+                      <p className="text-black font-medium">{currentDesign.reasoning}</p>
                     </div>
 
                     {currentDesign.culturalSignificance && (
                       <div>
                         <h3 className="font-semibold text-gray-900 mb-2">Cultural Significance</h3>
-                        <p className="text-gray-600">{currentDesign.culturalSignificance}</p>
+                        <p className="text-black font-medium">{currentDesign.culturalSignificance}</p>
                       </div>
                     )}
 
@@ -419,40 +429,57 @@ export default function HennaResultsPage() {
                     {/* Rating Section */}
                     <div className="pt-6 border-t border-gray-200">
                       <h3 className="font-semibold text-gray-900 mb-3">Rate This Design</h3>
-                      {userRating && (
+                      {userRatings[selectedDesign] && (
                         <p className="text-green-600 mb-2 text-sm">Thanks for your feedback!</p>
                       )}
                       <div className="flex gap-2">
                         <button
-                          onClick={() => handleRating('like')}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleRating('like');
+                          }}
                           disabled={isRating || !currentDesign.imageUrl}
-                          className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                            userRating === 'like'
+                          className={`px-4 py-2 rounded-lg font-bold transition-all z-10 ${
+                            userRatings[selectedDesign] === 'like'
                               ? 'bg-green-200 text-green-800 ring-2 ring-green-400'
-                              : 'bg-green-100 text-green-700 hover:bg-green-200'
-                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                              : 'bg-green-100 text-green-700 hover:bg-green-300 hover:scale-105 cursor-pointer'
+                          } ${isRating || !currentDesign.imageUrl ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                           👍 Love it
                         </button>
                         <button
-                          onClick={() => handleRating('neutral')}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            console.log('Neutral button clicked!', { isRating, hasImage: !!currentDesign.imageUrl, selectedDesign, disabled: isRating || !currentDesign.imageUrl });
+                            if (!isRating && currentDesign.imageUrl) {
+                              handleRating('neutral');
+                            } else {
+                              console.warn('Button click blocked:', { isRating, hasImage: !!currentDesign.imageUrl });
+                            }
+                          }}
                           disabled={isRating || !currentDesign.imageUrl}
-                          className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                            userRating === 'neutral'
+                          className={`px-4 py-2 rounded-lg font-bold transition-all z-10 ${
+                            userRatings[selectedDesign] === 'neutral'
                               ? 'bg-yellow-200 text-yellow-800 ring-2 ring-yellow-400'
-                              : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
-                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                              : 'bg-yellow-100 text-yellow-700 hover:bg-yellow-300 hover:scale-105 cursor-pointer'
+                          } ${isRating || !currentDesign.imageUrl ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                           👌 It's okay
                         </button>
                         <button
-                          onClick={() => handleRating('dislike')}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleRating('dislike');
+                          }}
                           disabled={isRating || !currentDesign.imageUrl}
-                          className={`px-4 py-2 rounded-lg font-semibold transition-all ${
-                            userRating === 'dislike'
+                          className={`px-4 py-2 rounded-lg font-bold transition-all z-10 ${
+                            userRatings[selectedDesign] === 'dislike'
                               ? 'bg-red-200 text-red-800 ring-2 ring-red-400'
-                              : 'bg-red-100 text-red-700 hover:bg-red-200'
-                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                              : 'bg-red-100 text-red-700 hover:bg-red-300 hover:scale-105 cursor-pointer'
+                          } ${isRating || !currentDesign.imageUrl ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                           👎 Not for me
                         </button>
@@ -464,7 +491,7 @@ export default function HennaResultsPage() {
             </div>
 
             {/* Other Designs */}
-            <div className="bg-white rounded-2xl shadow-xl p-8">
+            <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
               <h3 className="text-2xl font-bold text-gray-900 mb-6">Other Design Options</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {design.suggestedDesigns
@@ -494,13 +521,13 @@ export default function HennaResultsPage() {
 
             {/* Application Guide */}
             {design.applicationGuide && (
-              <div className="bg-white rounded-2xl shadow-xl p-8">
+              <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
                 <h2 className="text-2xl font-bold text-gray-900 mb-6">Application Guide</h2>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <h3 className="font-semibold text-gray-900 mb-3">Preparation</h3>
-                    <ul className="list-disc list-inside space-y-2 text-gray-600">
+                    <ul className="list-disc list-inside space-y-2 text-black font-medium">
                       {design.applicationGuide.preparation?.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -509,7 +536,7 @@ export default function HennaResultsPage() {
 
                   <div>
                     <h3 className="font-semibold text-gray-900 mb-3">Application Tips</h3>
-                    <ul className="list-disc list-inside space-y-2 text-gray-600">
+                    <ul className="list-disc list-inside space-y-2 text-black font-medium">
                       {design.applicationGuide.applicationTips?.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -518,7 +545,7 @@ export default function HennaResultsPage() {
 
                   <div>
                     <h3 className="font-semibold text-gray-900 mb-3">Aftercare</h3>
-                    <ul className="list-disc list-inside space-y-2 text-gray-600">
+                    <ul className="list-disc list-inside space-y-2 text-black font-medium">
                       {design.applicationGuide.aftercare?.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -528,11 +555,11 @@ export default function HennaResultsPage() {
                   <div className="space-y-4">
                     <div>
                       <h3 className="font-semibold text-gray-900 mb-1">Drying Time</h3>
-                      <p className="text-gray-600">{design.applicationGuide.dryingTime}</p>
+                      <p className="text-black font-medium">{design.applicationGuide.dryingTime}</p>
                     </div>
                     <div>
                       <h3 className="font-semibold text-gray-900 mb-1">Keep Paste On</h3>
-                      <p className="text-gray-600">{design.applicationGuide.removalTiming}</p>
+                      <p className="text-black font-medium">{design.applicationGuide.removalTiming}</p>
                     </div>
                   </div>
                 </div>
@@ -552,7 +579,7 @@ export default function HennaResultsPage() {
              design.analysis.skinAnalysis.skinTone.toLowerCase() !== 'n/a' &&
              design.analysis.skinAnalysis.predictedHennaColor &&
              design.analysis.skinAnalysis.predictedHennaColor.trim() !== '' && (
-              <div className="bg-white rounded-2xl shadow-xl p-8">
+              <div className="bg-white/70 backdrop-blur-md rounded-2xl shadow-xl p-8">
                 <h2 className="text-2xl font-bold text-gray-900 mb-6">✨ Your Skin Analysis</h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div>

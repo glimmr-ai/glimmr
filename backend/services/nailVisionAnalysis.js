@@ -666,7 +666,9 @@ function parseResponse(responseText) {
 export async function analyzeNailDesign({
   photoPaths = [],
   handPhotoPath = null,
+  handPhotoPaths = [],
   outfitPhotoPath = null,
+  outfitPhotoPaths = [],
   textDescription,
   predefinedOptions = null,
   userId = null,
@@ -675,6 +677,10 @@ export async function analyzeNailDesign({
   const startTime = Date.now();
 
   try {
+    // Support both old single path and new multiple paths
+    const actualHandPhotoPaths = handPhotoPaths.length > 0 ? handPhotoPaths : (handPhotoPath ? [handPhotoPath] : []);
+    const actualOutfitPhotoPaths = outfitPhotoPaths.length > 0 ? outfitPhotoPaths : (outfitPhotoPath ? [outfitPhotoPath] : []);
+
     // Content safety check
     const safetyCheck = checkContentSafety(textDescription, predefinedOptions);
     if (!safetyCheck.safe) {
@@ -692,34 +698,16 @@ export async function analyzeNailDesign({
     const images = await prepareImages(photoPaths);
     const hasPhotos = images.length > 0;
 
-    // Prepare hand photo separately if provided
-    let handImage = null;
-    if (handPhotoPath) {
-      const handImages = await prepareImages([handPhotoPath]);
-      if (handImages.length > 0) {
-        handImage = handImages[0];
-      }
-    }
-    const hasHandPhoto = handImage !== null;
+    // Prepare hand photos separately if provided
+    const handImages = await prepareImages(actualHandPhotoPaths);
+    const hasHandPhoto = handImages.length > 0;
 
-    // Prepare outfit photo separately if provided
-    let outfitImage = null;
-    if (outfitPhotoPath) {
-      const outfitImages = await prepareImages([outfitPhotoPath]);
-      if (outfitImages.length > 0) {
-        outfitImage = outfitImages[0];
-      }
-    }
-    const hasOutfitPhoto = outfitImage !== null;
+    // Prepare outfit photos separately if provided
+    const outfitImages = await prepareImages(actualOutfitPhotoPaths);
+    const hasOutfitPhoto = outfitImages.length > 0;
 
-    // Combine all images for analysis (inspiration photos + hand photo + outfit photo)
-    const allImages = [...images];
-    if (handImage) {
-      allImages.push(handImage);
-    }
-    if (outfitImage) {
-      allImages.push(outfitImage);
-    }
+    // Combine all images for analysis (inspiration photos + hand photos + outfit photos)
+    const allImages = [...images, ...handImages, ...outfitImages];
 
     // Get analysis prompt
     const prompt = getNailAnalysisPrompt(

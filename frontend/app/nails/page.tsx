@@ -15,8 +15,8 @@ export default function NailsPage() {
   const [analysisStage, setAnalysisStage] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [uploadedPhotos, setUploadedPhotos] = useState<File[]>([]);
-  const [handPhoto, setHandPhoto] = useState<File | null>(null);
-  const [outfitPhoto, setOutfitPhoto] = useState<File | null>(null);
+  const [handPhotos, setHandPhotos] = useState<File[]>([]);
+  const [outfitPhotos, setOutfitPhotos] = useState<File[]>([]);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   // User inputs
@@ -43,17 +43,13 @@ export default function NailsPage() {
   };
 
   const handleHandPhotoSelected = (photos: File[]) => {
-    if (photos.length > 0) {
-      setHandPhoto(photos[0]); // Only take the first photo
-      setError(null);
-    }
+    setHandPhotos(photos);
+    setError(null);
   };
 
   const handleOutfitPhotoSelected = (photos: File[]) => {
-    if (photos.length > 0) {
-      setOutfitPhoto(photos[0]); // Only take the first photo
-      setError(null);
-    }
+    setOutfitPhotos(photos);
+    setError(null);
   };
 
   const handleGetLocation = () => {
@@ -157,14 +153,15 @@ export default function NailsPage() {
       });
 
       // Add hand photo (optional)
-      if (handPhoto) {
-        formData.append('handPhoto', handPhoto);
-      }
+      // Append multiple hand photos
+      handPhotos.forEach((photo) => {
+        formData.append('handPhoto', photo);
+      });
 
-      // Add outfit photo (optional)
-      if (outfitPhoto) {
-        formData.append('outfitPhoto', outfitPhoto);
-      }
+      // Append multiple outfit photos
+      outfitPhotos.forEach((photo) => {
+        formData.append('outfitPhoto', photo);
+      });
 
       // Add text description (required)
       formData.append('textDescription', textDescription);
@@ -319,12 +316,14 @@ export default function NailsPage() {
             </p>
             <PhotoUpload
               onPhotosSelected={handleHandPhotoSelected}
-              maxPhotos={1}
+              maxPhotos={5}
               disabled={isAnalyzing}
             />
-            {handPhoto && (
+            {handPhotos.length > 0 && (
               <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
-                <p className="text-green-800 text-sm">✅ Hand photo uploaded - we'll analyze your skin tone and provide personalized recommendations!</p>
+                <p className="text-green-800 text-sm font-semibold">
+                  ✅ {handPhotos.length} hand photo{handPhotos.length > 1 ? 's' : ''} uploaded - we'll analyze your skin tone and provide personalized recommendations!
+                </p>
               </div>
             )}
           </div>
@@ -339,12 +338,14 @@ export default function NailsPage() {
             </p>
             <PhotoUpload
               onPhotosSelected={handleOutfitPhotoSelected}
-              maxPhotos={1}
+              maxPhotos={3}
               disabled={isAnalyzing}
             />
-            {outfitPhoto && (
+            {outfitPhotos.length > 0 && (
               <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
-                <p className="text-green-800 text-sm">✅ Outfit photo uploaded - we'll match your nail design to your outfit's colors and style!</p>
+                <p className="text-green-800 text-sm font-semibold">
+                  ✅ {outfitPhotos.length} outfit photo{outfitPhotos.length > 1 ? 's' : ''} uploaded - we'll match your nail design to your outfit's colors and style!
+                </p>
               </div>
             )}
           </div>

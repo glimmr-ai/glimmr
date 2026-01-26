@@ -10,8 +10,8 @@ export default function HennaPage() {
 
   // State for form inputs
   const [inspirationPhotos, setInspirationPhotos] = useState<File[]>([]);
-  const [bodyPartPhoto, setBodyPartPhoto] = useState<File | null>(null);
-  const [outfitPhoto, setOutfitPhoto] = useState<File | null>(null);
+  const [bodyPartPhotos, setBodyPartPhotos] = useState<File[]>([]);
+  const [outfitPhotos, setOutfitPhotos] = useState<File[]>([]);
   const [textDescription, setTextDescription] = useState('');
 
   // Henna-specific options
@@ -158,17 +158,13 @@ export default function HennaPage() {
   };
 
   const handleBodyPartPhotoSelected = (photos: File[]) => {
-    if (photos.length > 0) {
-      setBodyPartPhoto(photos[0]);
-      setError(null);
-    }
+    setBodyPartPhotos(photos);
+    setError(null);
   };
 
   const handleOutfitPhotoSelected = (photos: File[]) => {
-    if (photos.length > 0) {
-      setOutfitPhoto(photos[0]);
-      setError(null);
-    }
+    setOutfitPhotos(photos);
+    setError(null);
   };
 
   const handleStyleToggle = (style: string) => {
@@ -241,13 +237,15 @@ export default function HennaPage() {
         formData.append('photos', photo);
       });
 
-      if (bodyPartPhoto) {
-        formData.append('bodyPartPhoto', bodyPartPhoto);
-      }
+      // Append multiple body part photos
+      bodyPartPhotos.forEach((photo) => {
+        formData.append('bodyPartPhoto', photo);
+      });
 
-      if (outfitPhoto) {
-        formData.append('outfitPhoto', outfitPhoto);
-      }
+      // Append multiple outfit photos
+      outfitPhotos.forEach((photo) => {
+        formData.append('outfitPhoto', photo);
+      });
 
       // Add text description
       formData.append('textDescription', textDescription);
@@ -273,7 +271,11 @@ export default function HennaPage() {
       }
 
       const token = localStorage.getItem('token');
-      const response = await fetch(getApiUrl('henna/analyze'), {
+      const apiUrl = getApiUrl('henna/analyze');
+      console.log('🔍 Submitting to:', apiUrl);
+      console.log('🔍 FormData entries:', Array.from(formData.entries()).map(([k, v]) => [k, typeof v === 'object' && v instanceof File ? `File: ${v.name}` : v]));
+
+      const response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -281,6 +283,7 @@ export default function HennaPage() {
         body: formData
       });
 
+      console.log('✅ Response status:', response.status);
       const data = await response.json();
 
       if (!response.ok) {
@@ -291,7 +294,10 @@ export default function HennaPage() {
       router.push(`/henna/results/${data.data.designId}`);
 
     } catch (err: any) {
-      console.error('Henna analysis error:', err);
+      console.error('❌ Henna analysis error:', err);
+      console.error('❌ Error type:', err.constructor.name);
+      console.error('❌ Error message:', err.message);
+      console.error('❌ Full error:', err);
       setError(err.message || 'Failed to analyze henna design. Please try again.');
     } finally {
       setIsAnalyzing(false);
@@ -353,12 +359,14 @@ export default function HennaPage() {
             </p>
             <PhotoUpload
               onPhotosSelected={handleBodyPartPhotoSelected}
-              maxPhotos={1}
+              maxPhotos={5}
               disabled={isAnalyzing}
             />
-            {bodyPartPhoto && (
+            {bodyPartPhotos.length > 0 && (
               <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
-                <p className="text-green-800 text-sm">Photo uploaded - we'll analyze your skin tone and predict henna color!</p>
+                <p className="text-green-800 text-sm font-semibold">
+                  {bodyPartPhotos.length} photo{bodyPartPhotos.length > 1 ? 's' : ''} uploaded - we'll analyze your skin tone and predict henna color!
+                </p>
               </div>
             )}
           </div>
@@ -375,12 +383,14 @@ export default function HennaPage() {
             </p>
             <PhotoUpload
               onPhotosSelected={handleOutfitPhotoSelected}
-              maxPhotos={1}
+              maxPhotos={3}
               disabled={isAnalyzing}
             />
-            {outfitPhoto && (
+            {outfitPhotos.length > 0 && (
               <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
-                <p className="text-green-800 text-sm">Outfit photo uploaded - we'll match your henna to your outfit!</p>
+                <p className="text-green-800 text-sm font-semibold">
+                  {outfitPhotos.length} outfit photo{outfitPhotos.length > 1 ? 's' : ''} uploaded - we'll match your henna to your outfit!
+                </p>
               </div>
             )}
           </div>

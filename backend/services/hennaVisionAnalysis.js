@@ -413,7 +413,9 @@ function parseResponse(responseText) {
 export async function analyzeHennaDesign({
   photoPaths = [],
   bodyPartPhotoPath = null,
+  bodyPartPhotoPaths = [],
   outfitPhotoPath = null,
+  outfitPhotoPaths = [],
   textDescription,
   predefinedOptions = null,
   userId = null,
@@ -422,6 +424,10 @@ export async function analyzeHennaDesign({
   const startTime = Date.now();
 
   try {
+    // Support both old single path and new multiple paths
+    const actualBodyPartPhotoPaths = bodyPartPhotoPaths.length > 0 ? bodyPartPhotoPaths : (bodyPartPhotoPath ? [bodyPartPhotoPath] : []);
+    const actualOutfitPhotoPaths = outfitPhotoPaths.length > 0 ? outfitPhotoPaths : (outfitPhotoPath ? [outfitPhotoPath] : []);
+
     // Content safety check (especially for black henna)
     const safetyCheck = checkContentSafety(textDescription, predefinedOptions);
     if (!safetyCheck.safe) {
@@ -436,34 +442,16 @@ export async function analyzeHennaDesign({
     const images = await prepareImages(photoPaths);
     const hasPhotos = images.length > 0;
 
-    // Prepare body part photo separately if provided
-    let bodyPartImage = null;
-    if (bodyPartPhotoPath) {
-      const bodyPartImages = await prepareImages([bodyPartPhotoPath]);
-      if (bodyPartImages.length > 0) {
-        bodyPartImage = bodyPartImages[0];
-      }
-    }
-    const hasBodyPartPhoto = bodyPartImage !== null;
+    // Prepare body part photos separately if provided
+    const bodyPartImages = await prepareImages(actualBodyPartPhotoPaths);
+    const hasBodyPartPhoto = bodyPartImages.length > 0;
 
-    // Prepare outfit photo separately if provided
-    let outfitImage = null;
-    if (outfitPhotoPath) {
-      const outfitImages = await prepareImages([outfitPhotoPath]);
-      if (outfitImages.length > 0) {
-        outfitImage = outfitImages[0];
-      }
-    }
-    const hasOutfitPhoto = outfitImage !== null;
+    // Prepare outfit photos separately if provided
+    const outfitImages = await prepareImages(actualOutfitPhotoPaths);
+    const hasOutfitPhoto = outfitImages.length > 0;
 
     // Combine all images for analysis
-    const allImages = [...images];
-    if (bodyPartImage) {
-      allImages.push(bodyPartImage);
-    }
-    if (outfitImage) {
-      allImages.push(outfitImage);
-    }
+    const allImages = [...images, ...bodyPartImages, ...outfitImages];
 
     // Get analysis prompt
     const prompt = getHennaAnalysisPrompt(

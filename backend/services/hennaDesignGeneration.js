@@ -49,6 +49,21 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
         ? `${design.description}. USER'S SPECIFIC REQUEST: ${userTextDescription}`
         : design.description;
 
+      // CRITICAL: Override bodyPartDetails if the design title explicitly specifies a particular view
+      // This ensures "Back Hand Design" generates back-of-hand images, not palms
+      let designSpecificBodyPartDetails = bodyPartDetails;
+      const titleLower = (design.title || '').toLowerCase();
+      const descriptionLower = (design.description || '').toLowerCase();
+
+      if (titleLower.includes('back hand') || titleLower.includes('back of hand') ||
+          descriptionLower.includes('back hand') || descriptionLower.includes('back of hand')) {
+        designSpecificBodyPartDetails = { hands: ['back_of_hand'] };
+        console.log(`      🖐️ Detected "back hand" in title/description - generating BACK OF HAND view only`);
+      } else if (titleLower.includes('palm') && !titleLower.includes('back')) {
+        designSpecificBodyPartDetails = { hands: ['palm'] };
+        console.log(`      🖐️ Detected "palm" in title/description - generating PALM view only`);
+      }
+
       const imageResult = await generateHennaDesign(
         combinedPrompt,
         design.bodyPart || 'hands', // fallback to hands if not specified
@@ -59,7 +74,7 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
         customCoverage || userTextDescription, // Pass custom coverage or user text as fallback
         1, // numImages - let auto-expansion handle it
         design.complexity || 'intricate', // complexityLabel
-        bodyPartDetails // Pass body part details for granular control
+        designSpecificBodyPartDetails // Pass design-specific body part details
       );
 
       // generateHennaDesign may return a single URL string or an array of URLs
