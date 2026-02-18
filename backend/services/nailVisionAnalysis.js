@@ -791,7 +791,13 @@ export async function analyzeNailDesign({
         analysis.contentSafe = true;
       }
 
-      console.log('   Confidence:', analysis.confidence + '%');
+      // Normalize confidence to 0-1 range if it's in percentage format (0-100)
+      if (analysis.confidence && analysis.confidence > 1) {
+        console.log(`   ⚠️ Normalizing confidence from ${analysis.confidence}% to ${analysis.confidence / 100}`);
+        analysis.confidence = analysis.confidence / 100;
+      }
+
+      console.log('   Confidence:', (analysis.confidence * 100) + '%');
       console.log('   Designs:', analysis.suggestedDesigns?.length || 0);
       console.log('   Response Time:', responseTime + 'ms\n');
 

@@ -299,7 +299,7 @@ router.post('/analyze', authenticate, upload.fields([
         nailShape: analysis.recommendedNailShape,
         recommendedLength: analysis.recommendedLength,
         techniques: primaryDesign.techniques,
-        confidence: analysis.confidence > 1 ? analysis.confidence / 100 : analysis.confidence,
+        confidence: analysis.confidence, // Already normalized to 0-1 range in service
         wearability: primaryDesign.wearability,
         maintenanceLevel: primaryDesign.maintenanceLevel,
         estimatedDuration: primaryDesign.estimatedDuration,
