@@ -2,7 +2,22 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { getApiUrl } from '@/lib/api-config';
+import CustomizerPanel, { type CustomizationData } from '@/components/henna/CustomizerPanel';
+
+/** Infer body part from design title/description when bodyPart field is missing */
+function inferBodyPartFromDesign(
+  design: { title?: string; description?: string },
+  analysisBodyPart?: string
+): string {
+  // Check design title and description for body part clues
+  const text = `${design.title || ''} ${design.description || ''}`.toLowerCase();
+  if (text.includes('foot') || text.includes('feet') || text.includes('toe') || text.includes('ankle') || text.includes('payal') || text.includes('sole')) return 'feet';
+  if (text.includes('leg') || text.includes('shin') || text.includes('calf') || text.includes('knee')) return 'legs';
+  if (text.includes('arm') || text.includes('elbow') || text.includes('forearm') || text.includes('sleeve')) return 'arms';
+  if (text.includes('hand') || text.includes('palm') || text.includes('finger') || text.includes('wrist') || text.includes('mehndi') || text.includes('mehendi')) return analysisBodyPart || 'hands';
+  return analysisBodyPart || 'hands';
+}
 
 interface HennaDesign {
   _id: string;
@@ -33,6 +48,14 @@ interface HennaDesign {
     estimatedTime: string;
     bestFor: string;
     culturalSignificance?: string;
+    bodyPart?: string;
+    provider?: string;
+    editHistory?: Array<{
+      imageUrl: string;
+      provider: string;
+      action: string;
+      createdAt: string;
+    }>;
   }>;
   applicationGuide: {
     preparation: string[];
@@ -97,6 +120,8 @@ export default function HennaResultsPage() {
   const [regenerating, setRegenerating] = useState<number | null>(null);
   const [userRatings, setUserRatings] = useState<Record<number, string>>({});
   const [isRating, setIsRating] = useState(false);
+  const [showCustomizer, setShowCustomizer] = useState(false);
+  const [isCustomizing, setIsCustomizing] = useState(false);
 
   useEffect(() => {
     fetchDesign();
@@ -105,18 +130,14 @@ export default function HennaResultsPage() {
   const fetchDesign = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/henna/design/${designId}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const headers = { 'Authorization': `Bearer ${token}` };
 
-      const data = await response.json();
+      const designRes = await fetch(getApiUrl(`henna/design/${designId}`), { headers });
 
-      if (!response.ok) {
+      const data = await designRes.json();
+      if (!designRes.ok) {
         throw new Error(data.message || 'Failed to fetch design');
       }
-
       setDesign(data.data);
     } catch (err: any) {
       console.error('Fetch error:', err);
@@ -135,7 +156,7 @@ export default function HennaResultsPage() {
 
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/henna/design/${designId}/regenerate`, {
+      const response = await fetch(getApiUrl(`henna/design/${designId}/regenerate`), {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -179,7 +200,7 @@ export default function HennaResultsPage() {
     setIsRating(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:5000/api/ratings', {
+      const response = await fetch(getApiUrl('ratings'), {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -234,6 +255,48 @@ export default function HennaResultsPage() {
     } catch (err) {
       console.error('Download failed:', err);
       window.open(currentDesign.imageUrl, '_blank');
+    }
+  };
+
+  const handleCustomize = async (customization: CustomizationData) => {
+    setIsCustomizing(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(getApiUrl(`henna/design/${designId}/customize`), {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          designIndex: selectedDesign,
+          customization,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Customization failed');
+
+      // Update design with new image and metadata
+      if (design) {
+        const updatedDesigns = [...design.suggestedDesigns];
+        updatedDesigns[selectedDesign].imageUrl = data.data.imageUrl;
+        if (data.data.updatedDesign) {
+          const updated = data.data.updatedDesign;
+          const d = updatedDesigns[selectedDesign];
+          if (updated.title) d.title = updated.title;
+          if (updated.description) d.description = updated.description;
+          if (updated.patterns) d.patterns = updated.patterns;
+          if (updated.complexity) d.complexity = updated.complexity;
+          if (updated.culturalOrigin) d.culturalOrigin = updated.culturalOrigin;
+        }
+        setDesign({ ...design, suggestedDesigns: updatedDesigns });
+      }
+    } catch (err: any) {
+      console.error('Customize error:', err);
+      alert(err.message || 'Failed to customize design');
+    } finally {
+      setIsCustomizing(false);
     }
   };
 
@@ -349,7 +412,7 @@ export default function HennaResultsPage() {
                       disabled={!currentDesign.imageUrl}
                       className="flex-1 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      ⬇️ Download
+                      Download
                     </button>
                     <button
                       onClick={() => handleRegenerate(selectedDesign)}
@@ -369,10 +432,89 @@ export default function HennaResultsPage() {
                           <span className="font-bold">Regenerating...</span>
                         </span>
                       ) : (
-                        '🔄 Regenerate'
+                        'Regenerate'
                       )}
                     </button>
+                    <button
+                      onClick={() => setShowCustomizer(prev => !prev)}
+                      disabled={isCustomizing}
+                      title="Open the Design Studio to customize patterns, density, and style"
+                      className={`flex-1 py-2 rounded-lg font-semibold transition-all ${
+                        showCustomizer
+                          ? 'bg-amber-600 text-white ring-2 ring-amber-400'
+                          : 'bg-amber-500 hover:bg-amber-600 text-white'
+                      }`}
+                    >
+                      {showCustomizer ? 'Hide Studio' : 'Customize'}
+                    </button>
                   </div>
+                  {/* Design Studio Customizer Panel */}
+                  {showCustomizer && (
+                    <div className="mt-4">
+                      <CustomizerPanel
+                        onCustomize={handleCustomize}
+                        isGenerating={isCustomizing}
+                        bodyPart={currentDesign.bodyPart || inferBodyPartFromDesign(currentDesign, design.analysis?.bodyPart)}
+                        currentDesign={{
+                          title: currentDesign.title,
+                          description: currentDesign.description,
+                          patterns: currentDesign.patterns,
+                          culturalOrigin: currentDesign.culturalOrigin,
+                          complexity: currentDesign.complexity,
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Version History */}
+                  {currentDesign.editHistory && currentDesign.editHistory.length > 0 && (
+                    <div className="mt-4">
+                      <p className="text-xs font-semibold text-gray-500 mb-2">Version History ({currentDesign.editHistory.length} previous)</p>
+                      <div className="flex gap-2 overflow-x-auto pb-2">
+                        {currentDesign.editHistory.map((version, idx) => (
+                          <button
+                            key={idx}
+                            onClick={async () => {
+                              if (!confirm('Restore this version? Current design will be saved to history.')) return;
+                              try {
+                                const token = localStorage.getItem('token');
+                                const resp = await fetch(getApiUrl(`henna/design/${designId}/restore`), {
+                                  method: 'POST',
+                                  headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ designIndex: selectedDesign, historyIndex: idx }),
+                                });
+                                const data = await resp.json();
+                                if (!resp.ok) throw new Error(data.message);
+                                if (design) {
+                                  const updatedDesigns = [...design.suggestedDesigns];
+                                  updatedDesigns[selectedDesign].imageUrl = data.data.imageUrl;
+                                  // Refetch to get updated history
+                                  const refetch = await fetch(getApiUrl(`henna/design/${designId}`), {
+                                    headers: { 'Authorization': `Bearer ${token}` },
+                                  });
+                                  const refetchData = await refetch.json();
+                                  if (refetchData.success) setDesign(refetchData.data);
+                                }
+                              } catch (err: any) {
+                                alert(err.message || 'Restore failed');
+                              }
+                            }}
+                            className="flex-shrink-0 group relative"
+                            title={`${version.action} — ${new Date(version.createdAt).toLocaleString()}`}
+                          >
+                            <img
+                              src={version.imageUrl}
+                              alt={`Version ${idx + 1}`}
+                              className="w-16 h-16 rounded-lg object-cover border-2 border-gray-200 group-hover:border-orange-400 transition-colors"
+                            />
+                            <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[9px] text-center rounded-b-lg py-0.5">
+                              {version.action === 'customize' ? 'Edit' : version.action === 'regenerate' ? 'Regen' : 'Restore'}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Details */}
@@ -892,7 +1034,7 @@ export default function HennaResultsPage() {
                     const formData = new FormData(e.currentTarget);
 
                     try {
-                      const response = await fetch('http://localhost:5000/api/henna/artists/submit', {
+                      const response = await fetch(getApiUrl('henna/artists/submit'), {
                         method: 'POST',
                         headers: {
                           'Content-Type': 'application/json'
@@ -1028,6 +1170,7 @@ export default function HennaResultsPage() {
           </div>
         )}
       </div>
+
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import OpenAI from 'openai';
 import { GoogleGenAI } from '@google/genai';
 import Replicate from 'replicate';
+import { Storage } from '@google-cloud/storage';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -12,6 +13,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 // Navigate from /services to /backend root
 const backendRoot = path.dirname(__dirname);
+
+// Initialize Google Cloud Storage
+let gcsStorage = null;
+let gcsBucket = null;
+const GCS_BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'glimmr-generated-images';
+
+if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  try {
+    gcsStorage = new Storage();
+    gcsBucket = gcsStorage.bucket(GCS_BUCKET_NAME);
+    console.log(`☁️  GCS initialized: bucket="${GCS_BUCKET_NAME}"`);
+  } catch (err) {
+    console.warn('⚠️  GCS initialization failed, falling back to local storage:', err.message);
+  }
+}
 
 // Use separate DALL-E key (Glimmr) for image generation, fallback to regular OpenAI key
 const openai = new OpenAI({
@@ -37,31 +53,48 @@ if (process.env.REPLICATE_API_TOKEN) {
 }
 
 /**
- * Save base64 image to file and return URL
+ * Save base64 image to GCS (preferred) or local file, and return a public URL.
  */
-function saveBase64Image(base64Data) {
-  try {
-    const matches = base64Data.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
-    const base64String = matches ? matches[2] : base64Data;
-    const imageType = matches ? matches[1] : 'png';
+async function saveBase64Image(base64Data) {
+  const matches = base64Data.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+  const base64String = matches ? matches[2] : base64Data;
+  const imageType = matches ? matches[1] : 'png';
+  const mimeType = imageType === 'jpg' ? 'image/jpeg' : `image/${imageType}`;
+  const buffer = Buffer.from(base64String, 'base64');
+  const filename = `imagen-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${imageType}`;
 
-    // Use absolute path from backend root directory
+  // ── Try GCS first ──
+  if (gcsBucket) {
+    try {
+      const gcsPath = `generated/${filename}`;
+      const file = gcsBucket.file(gcsPath);
+      await file.save(buffer, {
+        metadata: { contentType: mimeType },
+        resumable: false,
+        // No per-object ACL — uniform bucket IAM (allUsers: objectViewer) handles public access
+      });
+      const publicUrl = `https://storage.googleapis.com/${GCS_BUCKET_NAME}/${gcsPath}`;
+      console.log('☁️  Saved to GCS:', publicUrl);
+      return publicUrl;
+    } catch (gcsErr) {
+      console.warn('⚠️  GCS upload failed, falling back to local:', gcsErr.message);
+    }
+  }
+
+  // ── Fallback: local file ──
+  try {
     const uploadsDir = path.join(backendRoot, 'uploads', 'generated');
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
-
-    const filename = `imagen-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${imageType}`;
     const filepath = path.join(uploadsDir, filename);
-
-    const buffer = Buffer.from(base64String, 'base64');
     fs.writeFileSync(filepath, buffer);
-    console.log('✅ Saved generated image to:', filepath);
+    console.log('💾 Saved locally:', filepath);
 
-    const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
+    const backendUrl = process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5001}`;
     return `${backendUrl}/uploads/generated/${filename}`;
   } catch (error) {
-    console.error('Failed to save base64 image:', error);
+    console.error('Failed to save image:', error);
     throw error;
   }
 }
@@ -212,8 +245,109 @@ async function generateWithNanoBananaPro(prompt) {
 
       const mimeType = imgPart.inlineData.mimeType || 'image/png';
       const base64Data = `data:${mimeType};base64,${imgPart.inlineData.data}`;
-      const fileUrl = saveBase64Image(base64Data);
+      const fileUrl = await saveBase64Image(base64Data);
       console.log('   📁 Saved Nano Banana Pro image to:', fileUrl);
+      return fileUrl;
+    });
+  });
+}
+
+/**
+ * Edit an existing image using Gemini 2.5 Flash Image.
+ * Sends the source image + edit instructions; Gemini returns a modified version.
+ * This is true image-to-image editing — the AI sees the original and modifies it.
+ */
+export async function editImageWithGemini(sourceImageUrl, editPrompt) {
+  if (!geminiClient) {
+    throw new Error('Vertex AI not configured. Set GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS');
+  }
+
+  return runQueued('vertex', async () => {
+    await sleep(900);
+
+    return withRetries('Gemini Edit', async (attempt, maxAttempts) => {
+      console.log(`   ✏️ Gemini image edit (attempt ${attempt}/${maxAttempts})`);
+      console.log(`   📷 Source image: ${sourceImageUrl}`);
+      console.log(`   📝 Edit prompt: ${editPrompt.substring(0, 150)}...`);
+
+      // Load the source image as base64
+      let imageBase64;
+      let mimeType = 'image/png';
+
+      if (sourceImageUrl.startsWith('http')) {
+        // Check if it's a local server URL pointing to a file on disk
+        const localMatch = sourceImageUrl.match(/\/uploads\/generated\/(.+)$/);
+        const isGcsUrl = sourceImageUrl.includes(`storage.googleapis.com/${GCS_BUCKET_NAME}/`);
+
+        if (localMatch && !isGcsUrl) {
+          // Try loading from local disk first
+          const filepath = path.join(backendRoot, 'uploads', 'generated', localMatch[1]);
+          if (fs.existsSync(filepath)) {
+            const buffer = fs.readFileSync(filepath);
+            imageBase64 = buffer.toString('base64');
+            const ext = path.extname(localMatch[1]).slice(1);
+            mimeType = ext === 'webp' ? 'image/webp' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/png';
+            console.log(`   📁 Loaded local file: ${filepath} (${mimeType})`);
+          } else {
+            // File not found locally, fetch from URL
+            const resp = await fetch(sourceImageUrl);
+            if (!resp.ok) throw new Error(`Failed to fetch source image: ${resp.status}`);
+            const buf = Buffer.from(await resp.arrayBuffer());
+            imageBase64 = buf.toString('base64');
+            mimeType = resp.headers.get('content-type') || 'image/png';
+            console.log(`   🌐 Fetched from URL (${mimeType})`);
+          }
+        } else {
+          // GCS URL or external URL (e.g. DALL-E CDN) — fetch directly
+          const resp = await fetch(sourceImageUrl);
+          if (!resp.ok) throw new Error(`Failed to fetch source image: ${resp.status}`);
+          const buf = Buffer.from(await resp.arrayBuffer());
+          imageBase64 = buf.toString('base64');
+          mimeType = resp.headers.get('content-type') || 'image/png';
+          console.log(`   🌐 Fetched from ${isGcsUrl ? 'GCS' : 'external'} URL (${mimeType})`);
+        }
+      } else {
+        throw new Error(`Unsupported image source: ${sourceImageUrl}`);
+      }
+
+      // Send image + edit prompt to Gemini
+      const response = await geminiClient.models.generateContent({
+        model: 'gemini-2.5-flash-image',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: imageBase64,
+                },
+              },
+              {
+                text: editPrompt,
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['TEXT', 'IMAGE'],
+          imageConfig: {
+            aspectRatio: '16:9',
+          },
+        },
+      });
+
+      if (!response?.candidates?.length) throw new Error('No candidates returned from Gemini image edit');
+
+      const parts = response?.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find((p) => p?.inlineData?.data);
+
+      if (!imgPart?.inlineData?.data) throw new Error('No image data in Gemini edit response');
+
+      const resultMime = imgPart.inlineData.mimeType || 'image/png';
+      const base64Data = `data:${resultMime};base64,${imgPart.inlineData.data}`;
+      const fileUrl = await saveBase64Image(base64Data);
+      console.log(`   ✅ Gemini edit complete, saved to: ${fileUrl}`);
       return fileUrl;
     });
   });
@@ -269,8 +403,8 @@ async function generateWithFluxPro(prompt, { aspectRatio = '16:9', outputFormat 
         const mimeType = outputFormat === 'webp' ? 'image/webp' : 'image/png';
         const base64Data = `data:${mimeType};base64,${base64}`;
 
-        const localUrl = saveBase64Image(base64Data);
-        console.log('   📁 Saved Flux 1.1 Pro image locally:', localUrl);
+        const localUrl = await saveBase64Image(base64Data);
+        console.log('   📁 Saved Flux 1.1 Pro image:', localUrl);
         return localUrl;
       } catch (downloadErr) {
         console.log('   ⚠️ Could not save locally, returning Replicate URL (may expire):', downloadErr.message);
@@ -287,6 +421,7 @@ async function generateBatch({
   dalleOpts = {},
 }) {
   const urls = [];
+  const providers = [];
 
   console.log(`🖼️  generateBatch: generating ${count} image(s), provider preference: ${prefer.join(' → ')}`);
 
@@ -301,6 +436,7 @@ async function generateBatch({
           const url = await generateWithDalleQueued(prompt, dalleOpts);
           console.log(`   ✅ DALL-E succeeded for image ${i + 1}/${count}`);
           urls.push(url);
+          providers.push('dalle');
           lastErr = null;
           break;
         }
@@ -309,6 +445,7 @@ async function generateBatch({
           const url = await generateWithNanoBananaPro(prompt);
           console.log(`   ✅ Gemini/Vertex succeeded for image ${i + 1}/${count}`);
           urls.push(url);
+          providers.push('vertex');
           lastErr = null;
           break;
         }
@@ -317,6 +454,7 @@ async function generateBatch({
           const url = await generateWithFluxPro(prompt);
           console.log(`   ✅ Flux 1.1 Pro succeeded for image ${i + 1}/${count}`);
           urls.push(url);
+          providers.push('flux');
           lastErr = null;
           break;
         }
@@ -331,7 +469,7 @@ async function generateBatch({
     }
   }
 
-  return urls;
+  return { urls, providers };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -369,7 +507,7 @@ export async function generateNailArt(
 
   // "4 images ASAP but reliable" => call generateBatch with queue+retries
   // Prefer Gemini (Vertex) first for better quality, DALL-E as fallback
-  const urls = await generateBatch({
+  const { urls } = await generateBatch({
     prompt: enhancedPrompt,
     count: Math.max(1, Number(numImages) || 1),
     prefer: ['flux', 'vertex', 'dalle'],
@@ -688,71 +826,91 @@ export async function generateHennaDesign(
   customCoverage = '',
   numImages = 1,
   complexityLabel = 'intricate',
-  bodyPartDetails = {}
+  bodyPartDetails = {},
+  preferProviders = null, // e.g. ['flux'] to force Flux, null = default order
+  { rawPrompt = false } = {} // when true, skip buildHennaShotPrompts — used for customization
 ) {
-  console.log('🎨 Generating henna design:', { bodyPart, style, cultural, coverage, numImages, bodyPartDetails });
+  console.log('🎨 Generating henna design:', { bodyPart, style, cultural, coverage, numImages, bodyPartDetails, rawPrompt });
 
-  const bodyParts = normalizeToArray(bodyPart);
-  const styles = normalizeToArray(style);
-  const motifs = normalizeToArray(patterns);
+  let promptsToGenerate;
 
-  // IMPORTANT semantics:
-  // - Full hand/foot implies BOTH sides (hands: palm+back; feet: top-of-foot by default)
-  // - Extended implies arms to elbow/blouse line; legs to knee
-  // - bodyPartDetails contains granular user selections (e.g., {hands: ['palm', 'back_of_hand'], arms: ['up_to_blouse_line']})
-  const shotPrompts = buildHennaShotPrompts({
-    userPrompt: prompt,
-    bodyParts: bodyParts.length ? bodyParts : ['hands'],
-    bodyPartDetails,
-    styles,
-    patterns: motifs,
-    cultural,
-    coverage,
-    customCoverage,
-    complexityLabel,
-  });
+  if (rawPrompt) {
+    // Customization mode: send the prompt almost as-is with minimal quality guards
+    // The caller (buildCustomizedPrompt) already composed the full instruction
+    const qualityGuards = `REALISTIC COLOR PHOTOGRAPH on REAL HUMAN SKIN with natural skin tones and dark reddish-brown henna stain. Professional photography, high resolution, sharp crisp linework. NO black-and-white, NO grayscale, NO illustrations.`;
+    promptsToGenerate = [`${prompt}\n\n${qualityGuards}`];
+    console.log('   🎯 Raw prompt mode (customization) — bypassing shot prompt builder');
+  } else {
+    const bodyParts = normalizeToArray(bodyPart);
+    const styles = normalizeToArray(style);
+    const motifs = normalizeToArray(patterns);
 
-  // If numImages is not specified (or is 1), auto-determine based on body parts selected
-  // For full bridal coverage with hands+arms+feet, we want all the different angle shots
-  let targetCount = Math.max(1, Number(numImages) || 1);
+    // IMPORTANT semantics:
+    // - Full hand/foot implies BOTH sides (hands: palm+back; feet: top-of-foot by default)
+    // - Extended implies arms to elbow/blouse line; legs to knee
+    // - bodyPartDetails contains granular user selections (e.g., {hands: ['palm', 'back_of_hand'], arms: ['up_to_blouse_line']})
+    const shotPrompts = buildHennaShotPrompts({
+      userPrompt: prompt,
+      bodyParts: bodyParts.length ? bodyParts : ['hands'],
+      bodyPartDetails,
+      styles,
+      patterns: motifs,
+      cultural,
+      coverage,
+      customCoverage,
+      complexityLabel,
+    });
 
-  // Auto-expand to cover all shot angles if user selected multiple body parts or full coverage
-  if (targetCount === 1 && shotPrompts.length > 1) {
-    // User didn't specify count but we have multiple shots for different body parts/angles
-    // Generate all the unique shots (palms, backs, arms, feet, etc.)
-    // No artificial cap - generate images for all requested body parts/views
-    targetCount = shotPrompts.length;
-    console.log(`   📸 Auto-expanding to ${targetCount} images for full coverage (${shotPrompts.length} shots available)`);
-  }
+    // If numImages is not specified (or is 1), auto-determine based on body parts selected
+    // For full bridal coverage with hands+arms+feet, we want all the different angle shots
+    let targetCount = Math.max(1, Number(numImages) || 1);
 
-  // If user asks for specific count, we generate different *shots* (not same design everywhere).
-  // We cap to available unique shots; if they ask for more, we cycle with small variations.
-  const promptsToGenerate = [];
-  for (let i = 0; i < targetCount; i++) {
-    const baseShot = shotPrompts[i % shotPrompts.length];
-    // Small controlled variance so repeated shots aren't identical (short to stay under DALL-E 4000 char limit)
-    const variant = i > 0 ? ' Vary pattern layout from previous images.' : '';
-    promptsToGenerate.push(`${baseShot}${variant}`);
+    // Auto-expand to cover all shot angles if user selected multiple body parts or full coverage
+    if (targetCount === 1 && shotPrompts.length > 1) {
+      // User didn't specify count but we have multiple shots for different body parts/angles
+      // Generate all the unique shots (palms, backs, arms, feet, etc.)
+      // No artificial cap - generate images for all requested body parts/views
+      targetCount = shotPrompts.length;
+      console.log(`   📸 Auto-expanding to ${targetCount} images for full coverage (${shotPrompts.length} shots available)`);
+    }
+
+    // If user asks for specific count, we generate different *shots* (not same design everywhere).
+    // We cap to available unique shots; if they ask for more, we cycle with small variations.
+    promptsToGenerate = [];
+    for (let i = 0; i < targetCount; i++) {
+      const baseShot = shotPrompts[i % shotPrompts.length];
+      // Small controlled variance so repeated shots aren't identical (short to stay under DALL-E 4000 char limit)
+      const variant = i > 0 ? ' Vary pattern layout from previous images.' : '';
+      promptsToGenerate.push(`${baseShot}${variant}`);
+    }
   }
 
   const urls = [];
+  const usedProviders = [];
   for (let i = 0; i < promptsToGenerate.length; i++) {
     const p = promptsToGenerate[i];
 
     // per-image provider fallback with queue+retries
-    // Prefer Gemini (Vertex) first - better quality for henna, then Flux, DALL-E as fallback
-    const generated = await generateBatch({
+    // Use caller-specified providers if given, else default order
+    const providerOrder = preferProviders || ['vertex', 'flux', 'dalle'];
+    const { urls: batchUrls, providers: batchProviders } = await generateBatch({
       prompt: p,
       count: 1,
-      prefer: ['vertex', 'flux', 'dalle'],
+      prefer: providerOrder,
       // Wider is better for arms/legs; DALL·E supports 1792x1024 nicely for sleeves.
       dalleOpts: { size: '1792x1024', quality: 'hd', style: 'natural' },
     });
 
-    urls.push(generated[0]);
+    urls.push(batchUrls[0]);
+    usedProviders.push(batchProviders[0]);
   }
 
-  return urls.length === 1 ? urls[0] : urls;
+  // Return provider info alongside URLs so callers can store it
+  const provider = usedProviders[0]; // primary provider used
+  if (urls.length === 1) {
+    return { url: urls[0], provider };
+  }
+  return { urls, providers: usedProviders, provider };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -774,3 +932,6 @@ export async function generateMoodboard(recommendations, analysis) {
     return null;
   }
 }
+
+// Re-export shared utilities
+export { saveBase64Image, withRetries, runQueued, isRetryable };

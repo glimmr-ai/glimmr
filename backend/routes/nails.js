@@ -9,11 +9,25 @@ import User from '../models/User.js';
 import ArtistSubmission from '../models/ArtistSubmission.js';
 import { analyzeNailDesign } from '../services/nailVisionAnalysis.js';
 import { generateNailDesigns, regenerateNailDesign } from '../services/nailDesignGeneration.js';
+import { editImageWithGemini } from '../services/imageGeneration.js';
 import { getNailProductRecommendations } from '../services/nailProductRecommendations.js';
 import { searchNailSalons, submitUserSalon } from '../services/salonSearch.js';
 import { compressUploadedImages } from '../utils/imageProcessor.js';
 
 const router = express.Router();
+
+/**
+ * Rewrite image URLs to use the current BACKEND_URL.
+ * Fixes old records that stored http://localhost:5000 or other stale origins.
+ */
+function fixImageUrl(url) {
+  if (!url || typeof url !== 'string') return url;
+  if (url.includes('storage.googleapis.com/')) return url;
+  const uploadsMatch = url.match(/\/uploads\/generated\/.+/);
+  if (!uploadsMatch) return url;
+  const backendUrl = process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5001}`;
+  return `${backendUrl}${uploadsMatch[0]}`;
+}
 
 // Helper function to normalize complexity values from AI
 function normalizeComplexity(value) {
@@ -136,7 +150,7 @@ router.get('/my-designs', authenticate, async (req, res) => {
           nailShape: d.analysis?.nailShape,
           nailLength: d.analysis?.nailLength,
           designStyle: d.analysis?.designStyle,
-          primaryImage: d.generatedDesign?.primaryImageUrl || d.designOptions?.[0]?.imageUrl,
+          primaryImage: fixImageUrl(d.generatedDesign?.primaryImageUrl || d.designOptions?.[0]?.imageUrl),
           title: d.designOptions?.[0]?.title || 'Nail Design',
           style: d.designOptions?.[0]?.style,
           designCount: d.designOptions?.length || 0
@@ -415,9 +429,30 @@ router.get('/design/:designId', async (req, res) => {
       });
     }
 
+    // Fix image URLs for current environment
+    const fixed = nailDesign.toObject ? nailDesign.toObject() : { ...nailDesign };
+    if (fixed.generatedDesign) {
+      fixed.generatedDesign.primaryImageUrl = fixImageUrl(fixed.generatedDesign.primaryImageUrl);
+      if (Array.isArray(fixed.generatedDesign.alternativeImages)) {
+        fixed.generatedDesign.alternativeImages = fixed.generatedDesign.alternativeImages.map(fixImageUrl);
+      }
+    }
+    if (Array.isArray(fixed.designOptions)) {
+      fixed.designOptions = fixed.designOptions.map(d => ({
+        ...d,
+        imageUrl: fixImageUrl(d.imageUrl),
+      }));
+    }
+    if (Array.isArray(fixed.suggestedDesigns)) {
+      fixed.suggestedDesigns = fixed.suggestedDesigns.map(d => ({
+        ...d,
+        imageUrl: fixImageUrl(d.imageUrl),
+      }));
+    }
+
     res.json({
       success: true,
-      data: nailDesign
+      data: fixed
     });
 
   } catch (error) {
@@ -488,6 +523,79 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
       success: false,
       message: 'Failed to regenerate design: ' + error.message
     });
+  }
+});
+
+// POST /api/nails/design/:designId/customize - Edit nail design with Gemini image editing
+router.post('/design/:designId/customize', authenticate, async (req, res) => {
+  try {
+    const { designId } = req.params;
+    const { designIndex = 0, customization } = req.body;
+
+    console.log(`\n💅 Nail Design Studio customization request`);
+    console.log(`   Design ID: ${designId}, Index: ${designIndex}`);
+    console.log(`   Customization:`, JSON.stringify(customization).substring(0, 300));
+
+    const nailDesign = await NailDesign.findById(designId);
+    if (!nailDesign) {
+      return res.status(404).json({ success: false, message: 'Nail design not found' });
+    }
+    if (nailDesign.userId.toString() !== req.userId) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const designOption = nailDesign.suggestedDesigns[designIndex];
+    if (!designOption) {
+      return res.status(400).json({ success: false, message: 'Invalid design index' });
+    }
+    if (!designOption.imageUrl) {
+      return res.status(400).json({ success: false, message: 'Design has no image to edit' });
+    }
+
+    const editPrompt = buildNailEditPrompt(designOption, customization);
+    console.log(`   Edit prompt (first 200 chars): "${editPrompt.substring(0, 200)}..."`);
+
+    console.log(`   ✏️ Using Gemini image editing on existing nail design`);
+    const newImageUrl = await editImageWithGemini(designOption.imageUrl, editPrompt);
+
+    // Save current version to edit history before overwriting
+    if (designOption.imageUrl) {
+      if (!nailDesign.suggestedDesigns[designIndex].editHistory) {
+        nailDesign.suggestedDesigns[designIndex].editHistory = [];
+      }
+      nailDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'customize',
+        customization,
+        createdAt: new Date(),
+      });
+    }
+
+    // Update the design with the edited image
+    nailDesign.suggestedDesigns[designIndex].imageUrl = newImageUrl;
+    nailDesign.suggestedDesigns[designIndex].provider = 'vertex';
+
+    // Update metadata based on customization
+    const updatedMeta = buildNailMetadataUpdate(designOption, customization);
+    Object.assign(nailDesign.suggestedDesigns[designIndex], updatedMeta);
+
+    await nailDesign.save();
+
+    console.log(`✅ Nail Design Studio customization complete`);
+
+    res.json({
+      success: true,
+      data: {
+        imageUrl: newImageUrl,
+        alternativeImages: [],
+        provider: 'vertex',
+        updatedDesign: nailDesign.suggestedDesigns[designIndex],
+      },
+    });
+  } catch (error) {
+    console.error(`[User: ${req.userId}] Nail customize error:`, error);
+    res.status(500).json({ success: false, message: 'Customization failed: ' + error.message });
   }
 });
 
@@ -753,5 +861,261 @@ router.post('/artists/submit', async (req, res) => {
     });
   }
 });
+
+/**
+ * Build an edit prompt for nail design customization via Gemini image editing.
+ */
+function buildNailEditPrompt(originalDesign, customization) {
+  const { zones = {}, shape = '', finish = '', length = '', styles = [], customText = '' } = customization || {};
+
+  const ART_LABELS = {
+    french: 'French tip',
+    ombre: 'ombre/gradient blend',
+    marble: 'marble swirl pattern',
+    floral: 'floral nail art',
+    geometric: 'geometric pattern',
+    glitter: 'glitter/sparkle',
+    chrome: 'chrome mirror finish',
+    matte: 'matte finish',
+    rhinestones: 'rhinestone/gem embellishments',
+    foil: 'metallic foil accents',
+    abstract: 'abstract art pattern',
+    animal_print: 'animal print (leopard/zebra)',
+    stars: 'stars and celestial motifs',
+    hearts: 'heart designs',
+    stripes: 'stripe pattern',
+    dots: 'dot pattern',
+    swirls: 'swirl/scroll design',
+    negative_space: 'negative space design',
+    cat_eye: 'cat eye magnetic effect',
+    holographic: 'holographic rainbow effect',
+    butterfly: 'butterfly motif',
+    lace: 'lace pattern',
+    minimalist_line: 'fine line minimalist art',
+  };
+
+  const resolveArtLabel = (a) => {
+    if (a.startsWith('custom:')) return a.replace('custom:', '').trim();
+    return ART_LABELS[a] || a;
+  };
+
+  const ZONE_LABELS = {
+    thumb: 'thumb nail',
+    index: 'index finger nail',
+    middle: 'middle finger nail',
+    ring: 'ring finger nail',
+    pinky: 'pinky nail',
+    tips: 'nail tips (free edge) of all nails',
+    base: 'nail base (near cuticle) of all nails',
+    all_nails: 'all nails',
+  };
+
+  const SHAPE_LABELS = {
+    round: 'round shape',
+    square: 'square shape',
+    oval: 'oval shape',
+    almond: 'almond shape',
+    stiletto: 'stiletto/pointed shape',
+    coffin: 'coffin/ballerina shape',
+    squoval: 'squoval (square-oval) shape',
+  };
+
+  const FINISH_LABELS = {
+    glossy: 'glossy high-shine finish',
+    matte: 'matte flat finish',
+    shimmer: 'shimmer/subtle sparkle finish',
+    chrome: 'chrome mirror-like metallic finish',
+    glitter: 'glitter particle finish',
+    holographic: 'holographic rainbow-shift finish',
+  };
+
+  const LENGTH_LABELS = {
+    natural: 'natural short length (close to fingertip)',
+    short: 'short length (slightly past fingertip)',
+    medium: 'medium length',
+    long: 'long dramatic length',
+    extra_long: 'extra long maximum length',
+  };
+
+  const STYLE_LABELS = {
+    classic: 'classic elegant',
+    minimalist: 'minimalist',
+    maximalist: 'maximalist/bold',
+    bridal: 'bridal/wedding',
+    party: 'party/glam',
+    everyday: 'everyday casual',
+    artistic: 'artistic/creative',
+    gothic: 'gothic/dark',
+    kawaii: 'kawaii/cute',
+    vintage: 'vintage/retro',
+  };
+
+  const modifications = [];
+
+  if (shape) {
+    modifications.push(`Change nail shape to: ${SHAPE_LABELS[shape] || shape}`);
+  }
+
+  if (length) {
+    modifications.push(`Change nail length to: ${LENGTH_LABELS[length] || length}`);
+  }
+
+  if (finish) {
+    modifications.push(`Change nail finish to: ${FINISH_LABELS[finish] || finish}`);
+  }
+
+  if (styles.length > 0) {
+    const styleNames = styles.map(s => STYLE_LABELS[s] || s).join(', ');
+    modifications.push(`Change overall style to: ${styleNames}`);
+  }
+
+  // Per-nail zone art
+  const zoneEntries = Object.entries(zones).filter(([, arts]) => arts.length > 0);
+  const editedZoneNames = [];
+  if (zoneEntries.length > 0) {
+    for (const [zoneId, arts] of zoneEntries) {
+      const zoneName = ZONE_LABELS[zoneId] || zoneId;
+      editedZoneNames.push(zoneName);
+      const artNames = arts.map(a => resolveArtLabel(a)).join(', ');
+      modifications.push(`On the ${zoneName}: apply ${artNames}`);
+    }
+  }
+
+  if (customText.trim()) {
+    modifications.push(`USER'S EXACT INSTRUCTION (follow PRECISELY — if they say "left" they mean ONLY the left hand, do NOT touch the right, and vice versa): ${customText.trim()}`);
+  }
+
+  if (modifications.length === 0) {
+    return 'Regenerate this exact same nail design with no changes. Keep everything identical.';
+  }
+
+  const modList = modifications.map((m, i) => `${i + 1}. ${m}`).join('\n');
+
+  const preservationNote = editedZoneNames.length > 0
+    ? `CRITICAL PRESERVATION RULES:
+- ONLY modify the ${editedZoneNames.join(' and ')}. Every other nail must be PIXEL-PERFECT identical to the original.
+- Do NOT change the skin tone, hand pose, lighting, shadows, background, or camera angle AT ALL.
+- The ONLY visible difference should be on the ${editedZoneNames.join(' and ')} — nothing else.`
+    : `CRITICAL: Keep the hand pose, skin tone, lighting, shadows, background, and camera angle completely unchanged. Only modify the nails as described.`;
+
+  const spatialNote = `SPATIAL AWARENESS:
+- "Left" and "right" refer to the VIEWER'S perspective looking at the image.
+- "Left hand" = the hand on the LEFT side of the image as you look at it.
+- If the instruction targets only ONE hand, the OTHER must remain COMPLETELY UNCHANGED.
+- "Thumb" = the innermost/thickest finger. "Pinky" = the outermost/smallest finger.
+- "Index" = next to thumb. "Middle" = center finger. "Ring" = between middle and pinky.
+- "All nails" means EVERY nail visible in the image — do not skip any.
+- When modifying a specific nail, apply the change COMPLETELY to that nail.`;
+
+  const styleAnchor = `STYLE / MEDIUM — MANDATORY:
+- This image is a REALISTIC PHOTOGRAPH of nail art on REAL HUMAN HANDS/NAILS. It must STAY that way.
+- Output MUST look like a real photo taken with a camera — natural skin texture, natural lighting, real nail surfaces.
+- Do NOT render anything in 3D, CGI, digital art, illustration, cartoon, painting, or any non-photographic style.
+- The nail polish/art must look like actual nail polish or gel on real nails — with natural reflections, texture, and the slight imperfections of real manicures.
+- Maintain the exact same photographic quality, color temperature, depth-of-field, and realism as the input image.`;
+
+  return `You are editing a nail art design image. This is a SURGICAL EDIT — not a regeneration.
+
+${styleAnchor}
+
+CHANGES REQUESTED:
+${modList}
+
+${spatialNote}
+
+${preservationNote}
+
+FINAL CHECKLIST before generating:
+1. Did the user specify only ONE hand? → The OTHER hand must be IDENTICAL to the original.
+2. Did the user specify only certain nails (e.g., ring finger)? → All other nails must be UNCHANGED.
+3. Is the output a realistic photo? → It must look like a real camera photo of nail art on real hands, NOT 3D/CGI/illustration.
+4. Did you preserve the hand pose, skin, lighting, and background exactly? → They must match the original.`;
+}
+
+// Build updated metadata fields from customization params
+function buildNailMetadataUpdate(originalDesign, customization) {
+  const { zones = {}, shape = '', finish = '', length = '', styles = [], customText = '' } = customization || {};
+  const updates = {};
+
+  const SHAPE_LABELS = {
+    round: 'Round', square: 'Square', oval: 'Oval', almond: 'Almond',
+    stiletto: 'Stiletto', coffin: 'Coffin/Ballerina', squoval: 'Squoval',
+  };
+  const FINISH_LABELS = {
+    glossy: 'Glossy', matte: 'Matte', shimmer: 'Shimmer',
+    chrome: 'Chrome', glitter: 'Glitter', holographic: 'Holographic',
+  };
+  const LENGTH_LABELS = {
+    natural: 'Natural', short: 'Short', medium: 'Medium',
+    long: 'Long', extra_long: 'Extra Long',
+  };
+  const STYLE_LABELS = {
+    classic: 'Classic', minimalist: 'Minimalist', maximalist: 'Maximalist',
+    bridal: 'Bridal', party: 'Party/Glam', everyday: 'Everyday',
+    artistic: 'Artistic', gothic: 'Gothic', kawaii: 'Kawaii/Cute', vintage: 'Vintage',
+  };
+  const ART_LABELS = {
+    french: 'French tip', ombre: 'Ombre', marble: 'Marble', floral: 'Floral art',
+    geometric: 'Geometric', glitter: 'Glitter', chrome: 'Chrome', rhinestones: 'Rhinestones',
+    foil: 'Metallic foil', abstract: 'Abstract art', animal_print: 'Animal print',
+    stars: 'Celestial motifs', hearts: 'Heart designs', stripes: 'Stripes', dots: 'Dot pattern',
+    swirls: 'Swirl design', negative_space: 'Negative space', cat_eye: 'Cat eye',
+    holographic: 'Holographic', butterfly: 'Butterfly', lace: 'Lace', minimalist_line: 'Fine line art',
+  };
+
+  // Build updated techniques list from customization
+  const newTechniques = [...(originalDesign.techniques || [])];
+
+  if (finish) {
+    const finishLabel = FINISH_LABELS[finish] || finish;
+    // Remove old finish-related techniques and add new one
+    const finishTerms = Object.values(FINISH_LABELS).map(v => v.toLowerCase());
+    const filtered = newTechniques.filter(t => !finishTerms.includes(t.toLowerCase()));
+    filtered.push(finishLabel.toLowerCase());
+    newTechniques.length = 0;
+    newTechniques.push(...filtered);
+  }
+
+  // Add art techniques from zones
+  const allArts = Object.values(zones).flat();
+  for (const art of allArts) {
+    const label = art.startsWith('custom:') ? art.replace('custom:', '').trim() : (ART_LABELS[art] || art);
+    if (!newTechniques.some(t => t.toLowerCase() === label.toLowerCase())) {
+      newTechniques.push(label.toLowerCase());
+    }
+  }
+
+  if (newTechniques.length > 0) updates.techniques = newTechniques;
+
+  // Build updated description
+  const descParts = [originalDesign.description || ''];
+  const customizations = [];
+  if (shape) customizations.push(`${SHAPE_LABELS[shape] || shape} shape`);
+  if (length) customizations.push(`${LENGTH_LABELS[length] || length} length`);
+  if (finish) customizations.push(`${FINISH_LABELS[finish] || finish} finish`);
+  if (styles.length > 0) customizations.push(`${styles.map(s => STYLE_LABELS[s] || s).join(', ')} style`);
+  if (allArts.length > 0) {
+    const artLabels = allArts.map(a => a.startsWith('custom:') ? a.replace('custom:', '').trim() : (ART_LABELS[a] || a));
+    customizations.push(artLabels.join(', '));
+  }
+  if (customText.trim()) customizations.push(customText.trim());
+
+  if (customizations.length > 0) {
+    updates.description = `${originalDesign.description || ''} Customized with: ${customizations.join(', ')}.`;
+  }
+
+  // Update title to reflect major changes
+  if (shape || finish || styles.length > 0) {
+    const titleParts = [];
+    if (styles.length > 0) titleParts.push(STYLE_LABELS[styles[0]] || styles[0]);
+    if (finish) titleParts.push(FINISH_LABELS[finish] || finish);
+    if (shape) titleParts.push(SHAPE_LABELS[shape] || shape);
+    if (titleParts.length > 0) {
+      updates.title = `${titleParts.join(' ')} Nails`;
+    }
+  }
+
+  return updates;
+}
 
 export default router;

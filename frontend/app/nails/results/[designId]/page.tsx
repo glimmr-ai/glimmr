@@ -7,6 +7,7 @@ import { getAuthHeaders } from '@/lib/api';
 import { getApiUrl } from '@/lib/api-config';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Button from '@/components/ui/Button';
+import NailCustomizerPanel, { NailCustomizationData } from '@/components/nails/CustomizerPanel';
 
 export default function NailResultsPage() {
   const params = useParams();
@@ -21,22 +22,24 @@ export default function NailResultsPage() {
   const [userRatings, setUserRatings] = useState<Record<number, string>>({});
   const [isRating, setIsRating] = useState(false);
   const [regenerating, setRegenerating] = useState<number | null>(null);
+  const [isCustomizing, setIsCustomizing] = useState(false);
+  const [showCustomizer, setShowCustomizer] = useState(false);
+
+  const fetchDesign = async () => {
+    try {
+      const response = await axios.get(getApiUrl(`nails/design/${designId}`), {
+        headers: getAuthHeaders()
+      });
+      setDesignData(response.data.data);
+      setLoading(false);
+    } catch (err: any) {
+      console.error('Failed to load nail design:', err);
+      setError(err.response?.data?.message || 'Failed to load nail design');
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchDesign = async () => {
-      try {
-        const response = await axios.get(getApiUrl(`nails/design/${designId}`), {
-          headers: getAuthHeaders()
-        });
-        setDesignData(response.data.data);
-        setLoading(false);
-      } catch (err: any) {
-        console.error('Failed to load nail design:', err);
-        setError(err.response?.data?.message || 'Failed to load nail design');
-        setLoading(false);
-      }
-    };
-
     if (designId) {
       fetchDesign();
     }
@@ -145,6 +148,38 @@ export default function NailResultsPage() {
       console.error('Download failed:', err);
       // Fallback to direct link
       window.open(currentDesign.imageUrl, '_blank');
+    }
+  };
+
+  const handleCustomize = async (customization: NailCustomizationData) => {
+    setIsCustomizing(true);
+    try {
+      const response = await axios.post(
+        getApiUrl(`nails/design/${designId}/customize`),
+        { designIndex: selectedDesignIndex, customization },
+        { headers: getAuthHeaders() }
+      );
+
+      // Update the image URL and metadata
+      const updatedData = { ...designData };
+      updatedData.suggestedDesigns[selectedDesignIndex].imageUrl = response.data.data.imageUrl;
+      if (response.data.data.updatedDesign) {
+        const updated = response.data.data.updatedDesign;
+        const design = updatedData.suggestedDesigns[selectedDesignIndex];
+        if (updated.title) design.title = updated.title;
+        if (updated.description) design.description = updated.description;
+        if (updated.techniques) design.techniques = updated.techniques;
+        if (updated.colorPalette) design.colorPalette = updated.colorPalette;
+        if (updated.difficultyLevel) design.difficultyLevel = updated.difficultyLevel;
+        if (updated.bestFor) design.bestFor = updated.bestFor;
+        if (updated.reasoning) design.reasoning = updated.reasoning;
+      }
+      setDesignData(updatedData);
+    } catch (err: any) {
+      console.error('Customization failed:', err);
+      alert('Customization failed: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setIsCustomizing(false);
     }
   };
 
@@ -264,6 +299,18 @@ export default function NailResultsPage() {
                         '🔄 Regenerate'
                       )}
                     </button>
+                    <button
+                      onClick={() => setShowCustomizer(prev => !prev)}
+                      disabled={isCustomizing}
+                      title="Open the Design Studio to customize shape, finish, and style"
+                      className={`flex-1 py-2 rounded-lg font-semibold transition-all ${
+                        showCustomizer
+                          ? 'bg-pink-600 text-white ring-2 ring-pink-400'
+                          : 'bg-pink-500 hover:bg-pink-600 text-white'
+                      }`}
+                    >
+                      {showCustomizer ? 'Hide Studio' : 'Customize'}
+                    </button>
                   </div>
                 </div>
 
@@ -363,6 +410,15 @@ export default function NailResultsPage() {
                 </div>
               </div>
             </div>
+
+            {/* Design Studio Customizer */}
+            {showCustomizer && currentDesign.imageUrl && (
+              <NailCustomizerPanel
+                onCustomize={handleCustomize}
+                isGenerating={isCustomizing}
+                currentDesign={currentDesign}
+              />
+            )}
 
             {/* Other Design Options - Only show designs that have finished generating */}
             {designData.suggestedDesigns?.filter((d: any, idx: number) => d.imageUrl && idx !== selectedDesignIndex).length > 0 && (
@@ -697,7 +753,7 @@ export default function NailResultsPage() {
                     const formData = new FormData(e.currentTarget);
 
                     try {
-                      const response = await fetch('http://localhost:5000/api/nails/artists/submit', {
+                      const response = await fetch('http://localhost:5001/api/nails/artists/submit', {
                         method: 'POST',
                         headers: {
                           'Content-Type': 'application/json'

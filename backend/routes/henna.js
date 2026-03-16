@@ -8,11 +8,67 @@ import HennaDesign from '../models/HennaDesign.js';
 import User from '../models/User.js';
 import { analyzeHennaDesign } from '../services/hennaVisionAnalysis.js';
 import { generateHennaDesigns, regenerateHennaDesign } from '../services/hennaDesignGeneration.js';
+import { editImageWithGemini } from '../services/imageGeneration.js';
 import { searchHennaArtists } from '../services/hennaArtistSearch.js';
 import { generateDIYTutorial } from '../services/hennaDIYTutorial.js';
 import { compressUploadedImages } from '../utils/imageProcessor.js';
 
 const router = express.Router();
+
+/**
+ * Rewrite image URLs to use the current BACKEND_URL.
+ * Fixes old records that stored http://localhost:5000 or other stale origins.
+ */
+function fixImageUrl(url) {
+  if (!url || typeof url !== 'string') return url;
+  // GCS URLs are already public and permanent — don't rewrite
+  if (url.includes('storage.googleapis.com/')) return url;
+  // Only rewrite URLs that point to our local uploads directory
+  const uploadsMatch = url.match(/\/uploads\/generated\/.+/);
+  if (!uploadsMatch) return url;
+  const backendUrl = process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5001}`;
+  return `${backendUrl}${uploadsMatch[0]}`;
+}
+
+function fixDesignUrls(doc) {
+  if (!doc) return doc;
+  const obj = doc.toObject ? doc.toObject() : { ...doc };
+
+  // Fix generatedDesign
+  if (obj.generatedDesign) {
+    obj.generatedDesign.primaryImageUrl = fixImageUrl(obj.generatedDesign.primaryImageUrl);
+    if (Array.isArray(obj.generatedDesign.alternativeImages)) {
+      obj.generatedDesign.alternativeImages = obj.generatedDesign.alternativeImages.map(fixImageUrl);
+    }
+  }
+
+  // Fix suggestedDesigns
+  if (Array.isArray(obj.suggestedDesigns)) {
+    obj.suggestedDesigns = obj.suggestedDesigns.map(d => ({
+      ...d,
+      imageUrl: fixImageUrl(d.imageUrl),
+      alternativeImages: Array.isArray(d.alternativeImages) ? d.alternativeImages.map(fixImageUrl) : [],
+      editHistory: Array.isArray(d.editHistory) ? d.editHistory.map(h => ({
+        ...h,
+        imageUrl: fixImageUrl(h.imageUrl),
+      })) : [],
+    }));
+  }
+
+  // Fix jobs (for new pipeline data)
+  if (Array.isArray(obj.jobs)) {
+    obj.jobs = obj.jobs.map(job => ({
+      ...job,
+      designs: Array.isArray(job.designs) ? job.designs.map(d => ({
+        ...d,
+        imageUrl: fixImageUrl(d.imageUrl),
+        alternativeImages: Array.isArray(d.alternativeImages) ? d.alternativeImages.map(fixImageUrl) : [],
+      })) : [],
+    }));
+  }
+
+  return obj;
+}
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -115,7 +171,7 @@ router.get('/my-designs', authenticate, async (req, res) => {
           bodyPart: d.analysis?.bodyPart,
           complexity: d.analysis?.complexity,
           culturalSignificance: d.analysis?.culturalSignificance,
-          primaryImage: d.generatedDesign?.primaryImageUrl || d.suggestedDesigns?.[0]?.imageUrl,
+          primaryImage: fixImageUrl(d.generatedDesign?.primaryImageUrl || d.suggestedDesigns?.[0]?.imageUrl),
           title: d.suggestedDesigns?.[0]?.title || 'Henna Design',
           culturalOrigin: d.suggestedDesigns?.[0]?.culturalOrigin,
           designCount: d.suggestedDesigns?.length || 0
@@ -352,7 +408,8 @@ router.post('/analyze', authenticate, upload.fields([
           complexity: design.complexity,
           estimatedTime: design.estimatedTime,
           bestFor: design.bestFor,
-          culturalSignificance: design.culturalSignificance
+          culturalSignificance: design.culturalSignificance,
+          provider: generatedDesign?.provider || null, // Track which AI provider generated this
         };
       }),
       applicationGuide: analysis.applicationGuide || {},
@@ -454,7 +511,7 @@ router.get('/design/:designId', async (req, res) => {
 
     res.json({
       success: true,
-      data: hennaDesign
+      data: fixDesignUrls(hennaDesign)
     });
 
   } catch (error) {
@@ -506,8 +563,22 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
       bodyPartDetails: hennaDesign.analysis?.bodyPartDetails || {}
     });
 
+    // Save current version to edit history before overwriting
+    if (designOption.imageUrl) {
+      if (!hennaDesign.suggestedDesigns[designIndex].editHistory) {
+        hennaDesign.suggestedDesigns[designIndex].editHistory = [];
+      }
+      hennaDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'regenerate',
+        createdAt: new Date(),
+      });
+    }
+
     // Update the design with primary image
     hennaDesign.suggestedDesigns[designIndex].imageUrl = result.imageUrl;
+    hennaDesign.suggestedDesigns[designIndex].provider = result.provider;
 
     // Update alternativeImages in generatedDesign if we got multiple views
     if (result.alternativeImages && result.alternativeImages.length > 0) {
@@ -536,6 +607,421 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
     });
   }
 });
+
+// POST /api/henna/design/:designId/customize - Regenerate with Design Studio customizations
+router.post('/design/:designId/customize', authenticate, async (req, res) => {
+  try {
+    const { designId } = req.params;
+    const { designIndex = 0, customization } = req.body;
+
+    console.log(`\n🎨 === HENNA DESIGN STUDIO CUSTOMIZATION ===`);
+    console.log(`[User: ${req.userId}] Design: ${designId}, Index: ${designIndex}`);
+
+    const hennaDesign = await HennaDesign.findById(designId);
+    if (!hennaDesign) {
+      return res.status(404).json({ success: false, message: 'Henna design not found' });
+    }
+    if (hennaDesign.userId.toString() !== req.userId) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const designOption = hennaDesign.suggestedDesigns[designIndex];
+    if (!designOption) {
+      return res.status(400).json({ success: false, message: 'Invalid design index' });
+    }
+
+    if (!designOption.imageUrl) {
+      return res.status(400).json({ success: false, message: 'Design has no image to customize' });
+    }
+
+    // Build edit instructions from the customization data
+    const editPrompt = buildCustomizedEditPrompt(designOption, customization);
+    console.log(`   Edit prompt (first 200 chars): "${editPrompt.substring(0, 200)}..."`);
+
+    // Use Gemini image editing — send the ACTUAL existing image + edit instructions
+    // This is true image-to-image editing, not text-to-image regeneration
+    console.log(`   ✏️ Using Gemini image editing on existing design image`);
+    const newImageUrl = await editImageWithGemini(designOption.imageUrl, editPrompt);
+
+    // Save current version to edit history before overwriting
+    if (designOption.imageUrl) {
+      if (!hennaDesign.suggestedDesigns[designIndex].editHistory) {
+        hennaDesign.suggestedDesigns[designIndex].editHistory = [];
+      }
+      hennaDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'customize',
+        customization,
+        createdAt: new Date(),
+      });
+    }
+
+    // Update the design with the edited image
+    hennaDesign.suggestedDesigns[designIndex].imageUrl = newImageUrl;
+    hennaDesign.suggestedDesigns[designIndex].provider = 'vertex'; // Gemini always does the edit
+
+    // Update metadata based on customization
+    const updatedMeta = buildHennaMetadataUpdate(designOption, customization);
+    Object.assign(hennaDesign.suggestedDesigns[designIndex], updatedMeta);
+
+    await hennaDesign.save();
+
+    console.log(`✅ Design Studio customization complete (image edited, not regenerated)`);
+
+    res.json({
+      success: true,
+      data: {
+        imageUrl: newImageUrl,
+        alternativeImages: [],
+        provider: 'vertex',
+        updatedDesign: hennaDesign.suggestedDesigns[designIndex],
+      },
+    });
+  } catch (error) {
+    console.error(`[User: ${req.userId}] Customize error:`, error);
+    res.status(500).json({ success: false, message: 'Customization failed: ' + error.message });
+  }
+});
+
+// POST /api/henna/design/:designId/restore - Restore a previous version from edit history
+router.post('/design/:designId/restore', authenticate, async (req, res) => {
+  try {
+    const { designId } = req.params;
+    const { designIndex = 0, historyIndex } = req.body;
+
+    const hennaDesign = await HennaDesign.findById(designId);
+    if (!hennaDesign) {
+      return res.status(404).json({ success: false, message: 'Henna design not found' });
+    }
+    if (hennaDesign.userId.toString() !== req.userId) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const designOption = hennaDesign.suggestedDesigns[designIndex];
+    if (!designOption) {
+      return res.status(400).json({ success: false, message: 'Invalid design index' });
+    }
+
+    const history = designOption.editHistory || [];
+    if (historyIndex < 0 || historyIndex >= history.length) {
+      return res.status(400).json({ success: false, message: 'Invalid history index' });
+    }
+
+    const versionToRestore = history[historyIndex];
+
+    // Save current version to history before restoring
+    if (designOption.imageUrl) {
+      hennaDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'restore',
+        createdAt: new Date(),
+      });
+    }
+
+    // Restore the old version
+    hennaDesign.suggestedDesigns[designIndex].imageUrl = versionToRestore.imageUrl;
+    hennaDesign.suggestedDesigns[designIndex].provider = versionToRestore.provider || 'unknown';
+    await hennaDesign.save();
+
+    console.log(`✅ Restored design ${designIndex} to version from ${versionToRestore.createdAt}`);
+
+    res.json({
+      success: true,
+      data: {
+        imageUrl: versionToRestore.imageUrl,
+        provider: versionToRestore.provider,
+      },
+    });
+  } catch (error) {
+    console.error(`[User: ${req.userId}] Restore error:`, error);
+    res.status(500).json({ success: false, message: 'Restore failed: ' + error.message });
+  }
+});
+
+/**
+ * Build an edit prompt for Gemini image editing.
+ * Unlike text-to-image, Gemini can SEE the original image — so the prompt
+ * tells it what to change in the image it's looking at.
+ */
+function buildCustomizedEditPrompt(originalDesign, customization) {
+  const { zones = {}, density = 'moderate', styles = [], globalPatterns = [], customText = '' } = customization || {};
+
+  const PATTERN_LABELS = {
+    mandala: 'mandala',
+    paisley: 'paisley',
+    lotus: 'lotus flower',
+    peacock: 'peacock feather motif',
+    elephant: 'elephant motif',
+    mango: 'mango (aam) motif',
+    sun: 'sun motif',
+    moon: 'crescent moon and stars',
+    butterfly: 'butterfly motif',
+    bird: 'bird motif',
+    vine: 'flowing vines',
+    floral: 'floral patterns',
+    rose: 'rose flower motif',
+    bells: 'wedding bells motif',
+    fish: 'fish (matsya) motif',
+    kalash: 'kalash (sacred pot) motif',
+    geometric: 'geometric shapes',
+    dots: 'dots and circles',
+    leaves: 'leaf patterns',
+    arabic_trail: 'Arabic trailing vine',
+    swirl: 'swirl/spiral patterns',
+    checks: 'checkered pattern',
+    jaali: 'jaali (lattice/mesh) pattern',
+  };
+
+  // Resolve pattern ID to label — handles custom:xxx user-entered patterns
+  const resolvePatternLabel = (p) => {
+    if (p.startsWith('custom:')) return p.replace('custom:', '').trim();
+    return PATTERN_LABELS[p] || p;
+  };
+
+  const STYLE_LABELS = {
+    traditional: 'Traditional Indian',
+    arabic: 'Arabic / Gulf style',
+    moroccan: 'Moroccan geometric style',
+    indo_arabic: 'Indo-Arabic fusion style',
+    modern: 'modern contemporary style',
+    minimalist: 'minimalist style',
+  };
+
+  const DENSITY_DESC = {
+    minimal: 'Make the henna patterns lighter and more spread out, with lots of skin showing between patterns',
+    moderate: 'Keep a balanced mix of patterns and empty space',
+    dense: 'Make the henna patterns denser with very little skin showing between them',
+    bridal_full: 'Fill every gap with intricate patterns — maximum bridal density, no skin visible between motifs',
+  };
+
+  const ZONE_LABELS = {
+    // Hands
+    fingertips: 'fingertips area',
+    fingers: 'finger bodies (along each finger)',
+    palm_center: 'center of the palm (central motif)',
+    palm_fill: 'surrounding palm fill area',
+    wrist: 'wrist band/cuff area',
+    // Arms
+    forearm: 'forearm (wrist to elbow)',
+    elbow: 'elbow joint area',
+    upper_arm: 'upper arm (elbow to shoulder)',
+    // Feet
+    toes: 'toes area',
+    top_of_foot: 'top of the foot (dorsal surface)',
+    ankle: 'ankle band area',
+    sole: 'sole (bottom of foot)',
+    // Legs
+    shin: 'shin (front of lower leg)',
+    calf: 'calf (back of lower leg)',
+    knee: 'knee area',
+  };
+
+  const modifications = [];
+
+  if (styles.length > 0) {
+    const styleNames = styles.map(s => STYLE_LABELS[s] || s).join(', ');
+    modifications.push(`Change the overall style to: ${styleNames}`);
+  }
+
+  if (density && density !== 'moderate') {
+    modifications.push(DENSITY_DESC[density] || `Adjust density to: ${density}`);
+  }
+
+  // Collect which zones are being changed vs untouched
+  const zoneEntries = Object.entries(zones).filter(([, pats]) => pats.length > 0);
+  const editedZoneNames = [];
+  if (zoneEntries.length > 0) {
+    for (const [zoneId, patterns] of zoneEntries) {
+      const zoneName = ZONE_LABELS[zoneId] || zoneId;
+      editedZoneNames.push(zoneName);
+      const patternNames = patterns.map(p => resolvePatternLabel(p)).join(', ');
+      modifications.push(`In the ${zoneName}: replace the existing pattern with ${patternNames}`);
+    }
+  }
+
+  if (customText.trim()) {
+    modifications.push(`USER'S EXACT INSTRUCTION (follow PRECISELY — if they say "left" they mean ONLY the left, do NOT touch the right, and vice versa): ${customText.trim()}`);
+  }
+
+  if (modifications.length === 0) {
+    return 'Regenerate this exact same henna design with no changes. Keep everything identical.';
+  }
+
+  const modList = modifications.map((m, i) => `${i + 1}. ${m}`).join('\n');
+
+  // Build a strong preservation instruction for untouched areas
+  const preservationNote = editedZoneNames.length > 0
+    ? `CRITICAL PRESERVATION RULES — READ CAREFULLY:
+- ONLY modify the ${editedZoneNames.join(' and ')}. Every other area of the image must be PIXEL-PERFECT identical to the original.
+- Do NOT change the direction, orientation, or facing of ANY motif outside the edited zone(s). If elephants face left, they must still face left. If peacocks face right, they stay facing right.
+- Do NOT alter the size, position, spacing, or style of any pattern outside the edited zone(s).
+- Do NOT change the hand/body pose, skin tone, lighting, shadows, background color, or camera angle AT ALL.
+- The ONLY visible difference between the original and edited image should be in the ${editedZoneNames.join(' and ')} — nothing else.`
+    : `CRITICAL: Keep the hand/body pose, skin tone, lighting, shadows, background, and camera angle completely unchanged. Only modify the henna patterns as described.`;
+
+  // Spatial awareness instruction — Gemini needs explicit guidance on left vs right
+  const spatialNote = `SPATIAL AWARENESS — CRITICAL (read every line):
+- "Left" and "right" mean from the VIEWER'S perspective looking at the image.
+- "Left palm/hand/foot" = the one on the LEFT side of the image as you look at it.
+- "Right palm/hand/foot" = the one on the RIGHT side of the image as you look at it.
+
+PAIRED BODY PARTS (two hands, two feet):
+- The image may show TWO hands or TWO feet side by side. They are INDEPENDENT — each one can have DIFFERENT designs.
+- If the instruction mentions ONLY "left foot" or "left hand", you must ONLY edit the LEFT one. The RIGHT one must remain PIXEL-PERFECT IDENTICAL to the original — same motifs, same orientation, same colors, ZERO changes.
+- If the instruction mentions ONLY "right foot" or "right hand", you must ONLY edit the RIGHT one. The LEFT one must remain PIXEL-PERFECT IDENTICAL to the original.
+- NEVER apply an edit to BOTH sides when only ONE side is specified. This is the #1 most common mistake — avoid it.
+- If both feet/hands currently show the same design (e.g., both have elephants) and the user wants to change only ONE, the other MUST keep its original design unchanged.
+
+COMPLETENESS:
+- "Fingertips" means ALL 5 fingertip caps on the specified hand — thumb, index, middle, ring, and pinky. Do not skip any finger.
+- "Fingers" means ALL 5 full finger segments. Every single finger must be modified, not just 2 or 3.
+- "Toes" means ALL toes on the specified foot. Do not skip any.
+- When modifying a specific zone, apply the change COMPLETELY and UNIFORMLY across that entire zone — do not partially apply it.`;
+
+  const styleAnchor = `STYLE / MEDIUM — MANDATORY:
+- This image is a REALISTIC PHOTOGRAPH of henna (mehndi) drawn on REAL HUMAN SKIN. It must STAY that way.
+- Output MUST look like a real photo taken with a camera — natural skin texture, natural lighting, natural shadows.
+- Do NOT render anything in 3D, CGI, digital art, illustration, cartoon, painting, or any non-photographic style.
+- The henna ink must look like actual dried/drying henna paste on skin — dark reddish-brown, slightly raised, with the natural imperfections of real mehndi.
+- Maintain the exact same photographic quality, color temperature, depth-of-field, and realism as the input image.`;
+
+  return `You are editing a henna/mehndi design image. This is a SURGICAL EDIT — not a regeneration.
+
+${styleAnchor}
+
+CHANGES REQUESTED:
+${modList}
+
+${spatialNote}
+
+${preservationNote}
+
+Think of this like Photoshop — you are modifying ONLY the specifically mentioned area(s). Everything else must remain untouched, down to the exact direction each motif faces.
+
+FINAL CHECKLIST before generating:
+1. Did the user specify only ONE foot/hand? → The OTHER foot/hand must be IDENTICAL to the original. Do NOT touch it.
+2. Did the user say "left"? → ONLY change the left side. Right side = untouched.
+3. Did the user say "right"? → ONLY change the right side. Left side = untouched.
+4. Are you editing fingertips/toes? → ALL of them on the specified hand/foot, not just some.
+5. Is the output a realistic photo? → It must look like a real camera photo of henna on skin, NOT 3D/CGI/illustration.`;
+}
+
+/**
+ * Build an enhanced prompt from Design Studio customization data.
+ *
+ * The key challenge: text-to-image models generate from scratch each time.
+ * To make customization feel like an "edit" rather than a "regeneration",
+ * we strongly anchor the prompt on preserving the original design and only
+ * modifying the specific requested aspects.
+ */
+function buildCustomizedPrompt(originalDesign, customization) {
+  const { zones = {}, density = 'moderate', styles = [], globalPatterns = [], customText = '' } = customization || {};
+
+  const PATTERN_LABELS = {
+    mandala: 'mandala',
+    paisley: 'paisley',
+    lotus: 'lotus flower',
+    peacock: 'peacock feather motif',
+    elephant: 'elephant motif',
+    mango: 'mango (aam) motif',
+    sun: 'sun motif',
+    moon: 'crescent moon and stars',
+    butterfly: 'butterfly motif',
+    bird: 'bird motif',
+    vine: 'flowing vines',
+    floral: 'floral patterns',
+    rose: 'rose flower motif',
+    bells: 'wedding bells motif',
+    fish: 'fish (matsya) motif',
+    kalash: 'kalash (sacred pot) motif',
+    geometric: 'geometric shapes',
+    dots: 'dots and circles',
+    leaves: 'leaf patterns',
+    arabic_trail: 'Arabic trailing vine',
+    swirl: 'swirl/spiral patterns',
+    checks: 'checkered pattern',
+    jaali: 'jaali (lattice/mesh) pattern',
+  };
+
+  // Resolve pattern ID to label — handles custom:xxx user-entered patterns
+  const resolvePatternLabel = (p) => {
+    if (p.startsWith('custom:')) return p.replace('custom:', '').trim();
+    return PATTERN_LABELS[p] || p;
+  };
+
+  const STYLE_LABELS = {
+    traditional: 'Traditional Indian',
+    arabic: 'Arabic / Gulf style',
+    moroccan: 'Moroccan geometric style',
+    indo_arabic: 'Indo-Arabic fusion style',
+    modern: 'modern contemporary style',
+    minimalist: 'minimalist style',
+  };
+
+  const DENSITY_DESC = {
+    minimal: 'Minimal density — light, airy, lots of skin showing between patterns',
+    moderate: 'Moderate density — balanced patterns with some negative space',
+    dense: 'Dense coverage — heavy pattern density with little skin showing',
+    bridal_full: 'Maximum bridal density — no gaps at all, every surface covered with intricate patterns',
+  };
+
+  const ZONE_LABELS = {
+    fingertips: 'fingertips',
+    fingers: 'finger bodies (along each finger segment)',
+    palm_center: 'palm center (central motif area)',
+    palm_fill: 'surrounding palm fill area',
+    wrist: 'wrist band/cuff area',
+  };
+
+  const originalDesc = originalDesign.description || '';
+
+  // Collect only the modifications the user actually made
+  const modifications = [];
+
+  if (styles.length > 0) {
+    const styleNames = styles.map(s => STYLE_LABELS[s] || s).join(', ');
+    modifications.push(`adjust the style to: ${styleNames}`);
+  }
+
+  if (density && density !== 'moderate') {
+    modifications.push(`change density to: ${DENSITY_DESC[density] || density}`);
+  }
+
+  if (globalPatterns.length > 0) {
+    const patternNames = globalPatterns.map(p => resolvePatternLabel(p)).join(', ');
+    modifications.push(`emphasize these patterns: ${patternNames}`);
+  }
+
+  const zoneEntries = Object.entries(zones).filter(([, pats]) => pats.length > 0);
+  if (zoneEntries.length > 0) {
+    for (const [zoneId, patterns] of zoneEntries) {
+      const zoneName = ZONE_LABELS[zoneId] || zoneId;
+      const patternNames = patterns.map(p => resolvePatternLabel(p)).join(', ');
+      modifications.push(`on the ${zoneName}, use ${patternNames}`);
+    }
+  }
+
+  if (customText.trim()) {
+    modifications.push(customText.trim());
+  }
+
+  // If no modifications, just return the original
+  if (modifications.length === 0) {
+    return originalDesc;
+  }
+
+  // Build a prompt that HEAVILY anchors on the original design
+  const modList = modifications.map((m, i) => `${i + 1}. ${m}`).join('\n');
+
+  return `IMPORTANT: Recreate this EXACT same henna design as closely as possible — same overall composition, same layout, same pose, same camera angle, same skin tone, same background. The original design is: ${originalDesc}
+
+KEEP EVERYTHING THE SAME except for these specific modifications:
+${modList}
+
+Only change what is listed above. Preserve the exact same overall look, motif placement, hand position, and visual style for everything else.`;
+}
 
 // POST /api/henna/artists/submit - Submit Instagram henna artist for approval
 router.post('/artists/submit', async (req, res) => {
@@ -601,5 +1087,78 @@ router.post('/artists/submit', async (req, res) => {
     });
   }
 });
+
+// Build updated metadata fields from customization params
+function buildHennaMetadataUpdate(originalDesign, customization) {
+  const { zones = {}, density = '', styles = [], globalPatterns = [], customText = '' } = customization || {};
+  const updates = {};
+
+  const PATTERN_LABELS = {
+    mandala: 'Mandala', paisley: 'Paisley', lotus: 'Lotus', peacock: 'Peacock',
+    elephant: 'Elephant', mango: 'Mango', sun: 'Sun', moon: 'Moon & Stars',
+    butterfly: 'Butterfly', bird: 'Bird', vine: 'Vines', floral: 'Floral',
+    rose: 'Rose', bells: 'Wedding Bells', fish: 'Fish', kalash: 'Kalash',
+    geometric: 'Geometric', dots: 'Dots & Circles', leaves: 'Leaf patterns',
+    arabic_trail: 'Arabic Trail', swirl: 'Swirls', checks: 'Checkered', jaali: 'Jaali/Lattice',
+  };
+  const STYLE_LABELS = {
+    traditional: 'Traditional Indian', arabic: 'Arabic', moroccan: 'Moroccan',
+    indo_arabic: 'Indo-Arabic Fusion', modern: 'Modern', minimalist: 'Minimalist',
+  };
+  const DENSITY_LABELS = {
+    minimal: 'Simple', moderate: 'Medium', dense: 'Intricate', bridal_full: 'Full Coverage',
+  };
+
+  // Update patterns list
+  const allPatterns = [...globalPatterns];
+  for (const pats of Object.values(zones)) {
+    allPatterns.push(...pats);
+  }
+  if (allPatterns.length > 0) {
+    const patternLabels = allPatterns.map(p =>
+      p.startsWith('custom:') ? p.replace('custom:', '').trim() : (PATTERN_LABELS[p] || p)
+    );
+    // Merge with existing, deduplicating
+    const existing = originalDesign.patterns || [];
+    const merged = [...new Set([...existing, ...patternLabels])];
+    updates.patterns = merged;
+  }
+
+  // Update complexity based on density
+  if (density && DENSITY_LABELS[density]) {
+    updates.complexity = DENSITY_LABELS[density];
+  }
+
+  // Update cultural origin based on style
+  if (styles.length > 0) {
+    updates.culturalOrigin = STYLE_LABELS[styles[0]] || styles[0];
+  }
+
+  // Update description
+  const customizations = [];
+  if (styles.length > 0) customizations.push(`${styles.map(s => STYLE_LABELS[s] || s).join(', ')} style`);
+  if (density && density !== 'moderate') customizations.push(`${DENSITY_LABELS[density] || density} density`);
+  if (allPatterns.length > 0) {
+    const labels = allPatterns.map(p => p.startsWith('custom:') ? p.replace('custom:', '').trim() : (PATTERN_LABELS[p] || p));
+    customizations.push(labels.join(', '));
+  }
+  if (customText.trim()) customizations.push(customText.trim());
+
+  if (customizations.length > 0) {
+    updates.description = `${originalDesign.description || ''} Customized with: ${customizations.join(', ')}.`;
+  }
+
+  // Update title for major style changes
+  if (styles.length > 0 || (density && density !== 'moderate')) {
+    const titleParts = [];
+    if (styles.length > 0) titleParts.push(STYLE_LABELS[styles[0]] || styles[0]);
+    if (density && DENSITY_LABELS[density]) titleParts.push(DENSITY_LABELS[density]);
+    if (titleParts.length > 0) {
+      updates.title = `${titleParts.join(' ')} Henna Design`;
+    }
+  }
+
+  return updates;
+}
 
 export default router;

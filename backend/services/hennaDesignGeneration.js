@@ -79,16 +79,17 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
         designSpecificBodyPartDetails // Pass design-specific body part details
       );
 
-      // generateHennaDesign may return a single URL string or an array of URLs
-      // Normalize to always work with arrays
-      const imageUrls = Array.isArray(imageResult) ? imageResult : [imageResult];
+      // generateHennaDesign now returns { url, provider } or { urls, providers, provider }
+      const imageUrls = imageResult.urls || [imageResult.url];
       const primaryImageUrl = imageUrls[0];
       const alternativeImageUrls = imageUrls.slice(1);
+      const usedProvider = imageResult.provider || 'unknown';
 
       const designResult = {
         ...design,
         imageUrl: primaryImageUrl,
         alternativeImages: alternativeImageUrls, // Additional angles/views for THIS design
+        provider: usedProvider, // Track which AI provider generated this design
         generatedAt: new Date()
       };
 
@@ -139,6 +140,9 @@ export async function generateHennaDesigns(suggestedDesigns, options = {}) {
  */
 export async function regenerateHennaDesign(designOption, options = {}) {
   console.log(`\n🔄 Regenerating henna design: ${designOption.title}`);
+  if (options.preferProviders) {
+    console.log(`   🎯 Provider preference: ${options.preferProviders.join(' → ')}`);
+  }
 
   try {
     const imageResult = await generateHennaDesign(
@@ -151,18 +155,21 @@ export async function regenerateHennaDesign(designOption, options = {}) {
       designOption.customCoverage || options.customCoverage || '',
       1, // numImages
       designOption.complexity || 'intricate', // complexityLabel
-      options.bodyPartDetails || {} // bodyPartDetails
+      options.bodyPartDetails || {}, // bodyPartDetails
+      options.preferProviders || null, // preferProviders — lock to same provider on customize
+      { rawPrompt: options.rawPrompt || false } // bypass shot prompt builder for customization
     );
 
-    // Normalize to array
-    const imageUrls = Array.isArray(imageResult) ? imageResult : [imageResult];
+    // generateHennaDesign now returns { url, provider } or { urls, providers, provider }
+    const imageUrls = imageResult.urls || [imageResult.url];
+    const usedProvider = imageResult.provider || 'unknown';
 
-    console.log(`✅ Regenerated successfully (${imageUrls.length} images)`);
+    console.log(`✅ Regenerated successfully (${imageUrls.length} images, provider: ${usedProvider})`);
 
     return {
       imageUrl: imageUrls[0],
       alternativeImages: imageUrls.slice(1),
-      provider: 'DALL-E / Vertex AI',
+      provider: usedProvider,
       regeneratedAt: new Date()
     };
 

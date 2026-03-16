@@ -27,11 +27,21 @@ const hennaDesignSchema = new mongoose.Schema({
       filename: String,
       uploadedAt: Date
     },
+    bodyPartPhotos: [{
+      url: String,
+      filename: String,
+      uploadedAt: Date
+    }],
     outfitPhoto: {
       url: String,
       filename: String,
       uploadedAt: Date
     },
+    outfitPhotos: [{
+      url: String,
+      filename: String,
+      uploadedAt: Date
+    }],
     predefinedOptions: {
       bodyPart: String, // 'hands', 'feet', 'arms', 'back', 'other'
       bodyPartDetail: String, // specific area
@@ -113,7 +123,15 @@ const hennaDesignSchema = new mongoose.Schema({
     complexity: String,
     estimatedTime: String,
     bestFor: String, // Who this design is best suited for
-    culturalSignificance: String
+    culturalSignificance: String,
+    provider: String, // AI provider that generated this image ('vertex', 'flux', 'dalle')
+    editHistory: [{
+      imageUrl: String,
+      provider: String,
+      action: String, // 'customize' or 'regenerate'
+      customization: mongoose.Schema.Types.Mixed, // what the user changed
+      createdAt: { type: Date, default: Date.now }
+    }]
   }],
 
   // Application guidelines
@@ -208,6 +226,22 @@ const hennaDesignSchema = new mongoose.Schema({
     state: String,
     country: String
   },
+
+  // Inpainting pipeline results (template-based henna overlay)
+  inpaintResults: [{
+    jobId: String,
+    imageUrl: String,
+    provider: String,
+    validated: Boolean,
+    inkDensity: Number,
+    attempts: Number,
+    bodyPart: String,
+    view: String,
+    side: String,
+    coverage: String,
+    error: String,
+    createdAt: { type: Date, default: Date.now }
+  }],
 
   // Clarifying questions (if AI needs more info)
   clarifyingQuestions: [String],
