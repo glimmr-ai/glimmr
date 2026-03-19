@@ -118,24 +118,34 @@ export default function AnalyzePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-cover bg-center bg-fixed relative pt-28 pb-12 px-4 sm:px-6 lg:px-8" style={{
+      backgroundImage: 'url(/vanitybg.png)',
+      imageRendering: 'crisp-edges',
+      background: 'url(/vanitybg.png) center center / cover fixed'
+    }}>
       <div className="max-w-4xl mx-auto">
         <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">
+          <h1 className="text-4xl font-bold text-black mb-4" style={{
+            textShadow: '0 2px 6px rgba(0,0,0,0.15)'
+          }}>
             Discover Your Style
           </h1>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
+          <p className="text-lg font-semibold text-black max-w-2xl mx-auto" style={{
+            textShadow: '0 1px 3px rgba(0,0,0,0.1)'
+          }}>
             Upload photos of yourself and let our AI analyze your unique style profile.
             Get personalized fashion recommendations tailored just for you.
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8 mb-8">
+        <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-8 mb-8" style={{
+          boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+        }}>
           <div className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">
+            <h2 className="text-2xl font-bold text-black mb-2">
               Upload Your Photos
             </h2>
-            <p className="text-gray-600">
+            <p className="text-black font-semibold">
               For best results, upload 3-5 photos showing different angles and outfits
             </p>
           </div>
@@ -154,7 +164,7 @@ export default function AnalyzePage() {
 
           {uploadedPhotos.length > 0 && (
             <div className="mt-8">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
+              <h3 className="text-lg font-bold text-black mb-4">
                 Uploaded Photos ({uploadedPhotos.length})
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -172,10 +182,10 @@ export default function AnalyzePage() {
           )}
 
           {isAnalyzing && (
-            <div className="mt-6 bg-primary-50 border border-primary-200 rounded-lg p-6">
+            <div className="mt-6 bg-white/10 backdrop-blur-lg border border-white/30 rounded-2xl p-6">
               <div className="flex items-center gap-3 mb-3">
                 <LoadingSpinner size="sm" />
-                <span className="font-medium text-primary-700">{analysisStage}</span>
+                <span className="font-bold text-black">{analysisStage}</span>
               </div>
               {uploadProgress > 0 && uploadProgress < 100 && (
                 <div className="w-full bg-primary-200 rounded-full h-2">
@@ -198,25 +208,32 @@ export default function AnalyzePage() {
             <button
               onClick={handleAnalyze}
               disabled={isAnalyzing || uploadedPhotos.length === 0}
-              className="px-8 py-4 bg-gradient-to-r from-primary-600 to-primary-500 text-white font-semibold rounded-xl hover:from-primary-700 hover:to-primary-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-105 flex items-center gap-2"
+              className="w-full py-4 font-bold text-xl rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] hover:-translate-y-1 shadow-lg"
+              style={{
+                background: 'linear-gradient(to right, #be185d, #7e22ce)',
+                color: '#ffffff',
+                opacity: 1
+              }}
             >
               {isAnalyzing ? (
-                <>
+                <span className="flex items-center justify-center gap-2" style={{ color: '#ffffff' }}>
                   <LoadingSpinner size="sm" />
-                  <span>Analyzing...</span>
-                </>
+                  {analysisStage || 'Analyzing...'}
+                </span>
               ) : (
-                <span>Analyze My Style</span>
+                <span style={{ color: '#ffffff' }}>✨ Analyze My Style</span>
               )}
             </button>
           </div>
         </div>
 
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-6">
-          <h3 className="text-lg font-semibold text-blue-900 mb-3">
+        <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
+          boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
+        }}>
+          <h3 className="text-lg font-bold text-black mb-3">
             💡 Tips for Best Results
           </h3>
-          <ul className="space-y-2 text-blue-800">
+          <ul className="space-y-2 text-black font-semibold">
             <li>• Use clear, well-lit photos</li>
             <li>• Include full-body shots when possible</li>
             <li>• Show variety in your wardrobe</li>

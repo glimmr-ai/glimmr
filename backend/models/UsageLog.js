@@ -7,17 +7,40 @@ const UsageLogSchema = new mongoose.Schema({
     required: true
   },
   sessionId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'StyleSession'
+    type: String, // Can be ObjectId string OR random hex string (for nail/henna features)
+    index: true
   },
   action: {
     type: String,
     required: true,
-    enum: ['analysis', 'recommendation', 'api_call', 'vision_analysis', 'outfit_recommendations', 'product_recommendations']
+    enum: [
+      'analysis',
+      'recommendation',
+      'api_call',
+      'vision_analysis',
+      'outfit_recommendations',
+      'product_recommendations',
+      'nail_design_generation',
+      'nail_design_regeneration',
+      'nail_salon_search',
+      'nail_product_recommendations'
+    ]
   },
   provider: {
     type: String,
-    enum: ['Google Gemini', 'Perplexity Pro', 'OpenAI', 'Claude', 'Fallback']
+    enum: [
+      'Google Gemini',
+      'Perplexity Pro',
+      'OpenAI',
+      'Claude',
+      'Fallback',
+      'DALL-E 3',
+      'DALL-E 3 / Stable Diffusion',
+      'Vertex AI Imagen 3',
+      'Stable Diffusion',
+      'Google Places API',
+      'Internal'
+    ]
   },
   estimatedCost: {
     type: Number,

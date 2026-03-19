@@ -23,11 +23,40 @@ export const authenticate = async (req, res, next) => {
     }
 
     req.user = user;
+    req.userId = user._id;
     next();
   } catch (error) {
-    res.status(401).json({ 
+    res.status(401).json({
       success: false,
-      message: 'Invalid token' 
+      message: 'Invalid token'
     });
+  }
+};
+
+export const requireAuth = authenticate;
+
+export const optionalAuth = async (req, res, next) => {
+  try {
+    const token = req.header('Authorization')?.replace('Bearer ', '');
+
+    if (!token) {
+      req.userId = null;
+      return next();
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('-password');
+
+    if (user) {
+      req.user = user;
+      req.userId = user._id;
+    } else {
+      req.userId = null;
+    }
+
+    next();
+  } catch (error) {
+    req.userId = null;
+    next();
   }
 };

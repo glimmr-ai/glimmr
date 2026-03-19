@@ -150,7 +150,7 @@ export async function getStyleRecommendations(outfitAnalysis, userPreferences = 
 
     // Cache the result
     if (redis) {
-      await redis.setex(cacheKey, 1800, JSON.stringify(recommendations)); // Cache for 30 minutes
+      await redis.setEx(cacheKey, 1800, JSON.stringify(recommendations)); // Cache for 30 minutes
     }
 
     console.log('✅ Style recommendations generated successfully');

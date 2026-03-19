@@ -1,127 +1,188 @@
-/* This file was updated for the new neutral color scheme */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
 
+@theme {
+  --color-primary-50: #fdf8fb;
+  --color-primary-100: #f9f0f5;
+  --color-primary-200: #f3dfe9;
+  --color-primary-300: #e8c5d8;
+  --color-primary-400: #dca7c4;
+  --color-primary-500: #d092b3;
+  --color-primary-600: #b97a9a;
+  --color-primary-700: #9d6681;
+  --color-primary-800: #7d5266;
+  --color-primary-900: #654353;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+  --color-secondary-50: #faf8fc;
+  --color-secondary-100: #f3eef8;
+  --color-secondary-200: #e5daf0;
+  --color-secondary-300: #d1bce3;
+  --color-secondary-400: #b899d4;
+  --color-secondary-500: #a078c5;
+  --color-secondary-600: #8862ac;
+  --color-secondary-700: #705291;
+  --color-secondary-800: #594275;
+  --color-secondary-900: #493660;
 
-@layer base {
-  html {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  }
-  
-  body {
-    @apply bg-gradient-to-br from-primary-50 via-white to-secondary-50 antialiased;
-  }
+  --color-sage-50: #f7f9f7;
+  --color-sage-100: #eef2ee;
+  --color-sage-200: #dce5dc;
+  --color-sage-300: #c3d4c3;
+  --color-sage-400: #a5bfa5;
+  --color-sage-500: #89a889;
+  --color-sage-600: #6f8e6f;
+  --color-sage-700: #5a745a;
+  --color-sage-800: #485d48;
+  --color-sage-900: #3a4c3a;
+}
 
-  * {
-    @apply border-border;
+html {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  background: transparent !important;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: #292524;
+}
+
+/* Editorial Typography */
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.btn-primary {
+  background-color: var(--color-primary-500);
+  color: white;
+  font-weight: 500;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid var(--color-primary-500);
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.btn-primary:hover {
+  background-color: var(--color-primary-600);
+}
+.btn-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: #f5f5f4;
+  color: #292524;
+  font-weight: 500;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid #e7e5e4;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.btn-secondary:hover {
+  background-color: #e7e5e4;
+}
+.btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.card {
+  background-color: white;
+  border: 1px solid #e7e5e4;
+  padding: 2rem;
+}
+
+.glass-card {
+  background-color: white;
+  border: 1px solid #e7e5e4;
+  padding: 2rem;
+}
+
+.gradient-text {
+  color: var(--color-primary-600);
+}
+
+.upload-zone {
+  border: 2px dashed #d6d3d1;
+  padding: 2rem;
+  text-align: center;
+  background-color: #fafaf9;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.upload-zone:hover {
+  background-color: #f5f5f4;
+  border-color: #a8a29e;
+}
+
+/* Loading spinner animation */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-@layer components {
-  .btn-primary {
-    @apply bg-gradient-to-r from-primary-500 to-secondary-500 text-white font-semibold py-3 px-6 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100;
-  }
-  
-  .btn-secondary {
-    @apply bg-white text-primary-600 font-semibold py-3 px-6 rounded-2xl border-2 border-primary-200 hover:border-primary-300 transition-all duration-300 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-  
-  .card {
-    @apply bg-white/80 backdrop-blur-sm rounded-3xl shadow-xl border border-white/20 p-6;
-  }
-  
-  .glass-card {
-    @apply bg-white/10 backdrop-blur-md rounded-3xl border border-white/20 shadow-xl;
-  }
-  
-  .gradient-text {
-    @apply bg-gradient-to-r from-primary-600 to-secondary-600 bg-clip-text text-transparent;
-  }
-  
-  .upload-zone {
-    @apply border-3 border-dashed border-secondary-300 rounded-3xl p-8 text-center bg-secondary-50/50 hover:bg-secondary-100/50 hover:border-secondary-400 transition-all duration-300 cursor-pointer;
-  }
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
 
-  /* Loading spinner animation */
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
+/* Fade in animation */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
-
-  .animate-spin {
-    animation: spin 1s linear infinite;
-  }
-
-  /* Fade in animation */
-  @keyframes fadeIn {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .animate-fade-in {
-    animation: fadeIn 0.3s ease-out;
-  }
-
-  /* Float animation */
-  @keyframes float {
-    0%, 100% {
-      transform: translateY(0px);
-    }
-    50% {
-      transform: translateY(-10px);
-    }
-  }
-
-  .animate-float {
-    animation: float 3s ease-in-out infinite;
-  }
-
-  /* Slide up animation for toast */
-  @keyframes slideUp {
-    from {
-      opacity: 0;
-      transform: translateY(100%);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .animate-slide-up {
-    animation: slideUp 0.3s ease-out;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* Slide up animation for toast */
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-/* Custom scrollbar */
+.animate-slide-up {
+  animation: slideUp 0.3s ease-out;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.force-transparent {
+  background: none !important;
+  background-color: transparent !important;
+}
+
+/* Custom scrollbar - minimal */
 ::-webkit-scrollbar {
-  width: 10px;
+  width: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-accent-100;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-accent-300 rounded-full;
+  background-color: #d6d3d1;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-accent-400;
+  background-color: #a8a29e;
 }
