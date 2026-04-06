@@ -206,7 +206,13 @@ router.post('/forgot-password', async (req, res) => {
     await user.save();
 
     // Send email (uses plain token; DB stores hash)
-    await sendPasswordResetEmail(user.email, resetToken);
+    // Failures are logged but not exposed to the client to prevent
+    // leaking whether the email exists or that email infra is broken.
+    try {
+      await sendPasswordResetEmail(user.email, resetToken);
+    } catch (emailError) {
+      console.error('Failed to send password reset email:', emailError);
+    }
 
     res.json({
       success: true,
