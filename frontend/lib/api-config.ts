@@ -3,8 +3,8 @@
  * Uses environment variable in production, localhost in development
  */
 
-// Prefer env; fallback kept at 5000 to avoid implicit port changes
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+// Prefer env; fallback to 5001
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
 // Helper to get full API endpoint
 export const getApiUrl = (path: string) => {

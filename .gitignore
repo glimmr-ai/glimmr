@@ -46,3 +46,7 @@ coverage/
 # Cache directories
 .npm
 .eslintcache
+
+# TypeScript build cache
+tsconfig.tsbuildinfo
+**/tsconfig.tsbuildinfo

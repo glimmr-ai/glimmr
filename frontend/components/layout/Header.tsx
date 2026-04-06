@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useProfile } from '@/lib/hooks';
+import { useProfile, notifyAuthChange } from '@/lib/hooks';
 
 export default function Header() {
   const router = useRouter();
@@ -35,12 +35,13 @@ export default function Header() {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    notifyAuthChange();
     setIsAuthenticated(false);
     router.push('/login');
   };
 
-  // Don't show header on login/register pages
-  if (pathname === '/login' || pathname === '/register') {
+  // Don't show header on auth pages
+  if (pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname.startsWith('/reset-password')) {
     return null;
   }
 

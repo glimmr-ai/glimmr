@@ -81,9 +81,11 @@ interface SessionData {
 }
 
 // Helper function to create Amazon search URL
+const AMAZON_AFFILIATE_TAG = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || 'glimmr-20';
+
 const createAmazonSearchUrl = (searchTerm: string) => {
   const encodedSearch = encodeURIComponent(searchTerm);
-  return `https://www.amazon.com/s?k=${encodedSearch}&tag=glimmr-20`;
+  return `https://www.amazon.com/s?k=${encodedSearch}&tag=${AMAZON_AFFILIATE_TAG}`;
 };
 
 export default function ResultsPage() {

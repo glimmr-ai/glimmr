@@ -11,7 +11,7 @@ let geminiClient = null;
 let geminiChecked = false;
 
 // Amazon affiliate tag - CHANGE THIS TO YOUR OWN TAG
-const AMAZON_AFFILIATE_TAG = 'glimmr25-20';
+const AMAZON_AFFILIATE_TAG = process.env.AMAZON_AFFILIATE_TAG || 'glimmr-20';
 
 /**
  * Get Amazon search prefix based on age and gender for targeted results

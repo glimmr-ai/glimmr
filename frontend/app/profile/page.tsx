@@ -64,6 +64,9 @@ export default function ProfilePage() {
   const { profile, loading: profileLoading, refresh } = useProfile();
 
   useEffect(() => {
+    // Wait for profile hook to finish loading before acting
+    if (profileLoading) return;
+
     const load = async () => {
       try {
         const token = getToken();
@@ -104,7 +107,7 @@ export default function ProfilePage() {
     };
 
     load();
-  }, [profile]);
+  }, [profile, profileLoading]);
 
   const handleUpdateProfile = async () => {
     setIsSaving(true);

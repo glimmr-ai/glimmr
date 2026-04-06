@@ -8,6 +8,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { API_URL } from '@/lib/api-config';
 import { getToken } from '@/lib/api';
+import { notifyAuthChange } from '@/lib/hooks';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -105,7 +106,10 @@ export default function RegisterPage() {
       // Verify it was stored correctly
       const storedToken = getToken();
       console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');
-      
+
+      // Notify all components that auth state changed (invalidates profile cache)
+      notifyAuthChange();
+
       // Redirect to analyze page
       console.log('🚀 Redirecting to /analyze...');
       router.push('/analyze');

@@ -12,10 +12,20 @@ type UserProfile = {
   createdAt?: string;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 import { getToken, getAuthHeaders } from './api';
 
 let singleton: { profile: UserProfile | null } = { profile: null };
+
+// Event-based auth state change notification
+const AUTH_CHANGE_EVENT = 'glimmr:auth-change';
+
+export function notifyAuthChange() {
+  singleton.profile = null; // Invalidate cache
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  }
+}
 
 export function useProfile() {
   const [profile, setProfile] = useState<UserProfile | null>(singleton.profile || null);
@@ -81,6 +91,15 @@ export function useProfile() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    // Listen for auth state changes (login/logout from other components)
+    const handleAuthChange = () => {
+      load();
+    };
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+  }, [load]);
 
   useEffect(() => {
     // If we already have a cached profile in singleton, use it

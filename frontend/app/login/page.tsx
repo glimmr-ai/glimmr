@@ -10,6 +10,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { API_URL } from '@/lib/api-config';
 import { getToken } from '@/lib/api';
+import { notifyAuthChange } from '@/lib/hooks';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -97,7 +98,10 @@ export default function LoginPage() {
       // Verify it was stored correctly
       const storedToken = getToken();
       console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');
-      
+
+      // Notify all components that auth state changed (invalidates profile cache)
+      notifyAuthChange();
+
       // Redirect to analyze page
       console.log('🚀 Redirecting to /analyze...');
       router.push('/analyze');
@@ -178,6 +182,12 @@ export default function LoginPage() {
           >
             {isLoading ? 'Signing In...' : 'Sign In'}
           </Button>
+
+          <div className="text-right">
+            <Link href="/forgot-password" className="text-sm text-primary-600 hover:text-primary-700">
+              Forgot your password?
+            </Link>
+          </div>
         </form>
 
         {/* Footer */}
