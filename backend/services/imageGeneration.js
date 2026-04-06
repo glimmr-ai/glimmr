@@ -34,14 +34,21 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_DALLE_API_KEY || process.env.OPENAI_API_KEY,
 });
 
-// Initialize Google Gen AI client for Vertex (Gemini 2.5 Flash Image)
+// Lazily initialize the Google Gen AI client for Vertex (Gemini 2.5 Flash Image).
+// We can't init at module load because on hosts like Railway, the runtime
+// bootstrap that writes GOOGLE_APPLICATION_CREDENTIALS from GOOGLE_CREDENTIALS_JSON
+// may not have executed yet when this module is first imported.
 let geminiClient = null;
-if (process.env.GOOGLE_CLOUD_PROJECT_ID && process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  geminiClient = new GoogleGenAI({
-    vertexai: true,
-    project: process.env.GOOGLE_CLOUD_PROJECT_ID,
-    location: 'us-central1',
-  });
+function getGeminiClient() {
+  if (geminiClient) return geminiClient;
+  if (process.env.GOOGLE_CLOUD_PROJECT_ID && process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    geminiClient = new GoogleGenAI({
+      vertexai: true,
+      project: process.env.GOOGLE_CLOUD_PROJECT_ID,
+      location: 'us-central1',
+    });
+  }
+  return geminiClient;
 }
 
 // Initialize Replicate client for Flux 1.1 Pro
@@ -192,7 +199,8 @@ async function generateWithDalleQueued(prompt, { size = '1024x1024', quality = '
  * Production model for image generation (Vertex AI)
  */
 async function generateWithNanoBananaPro(prompt) {
-  if (!geminiClient) {
+  const client = getGeminiClient();
+  if (!client) {
     throw new Error('Vertex AI not configured. Set GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS');
   }
 
@@ -217,7 +225,7 @@ async function generateWithNanoBananaPro(prompt) {
       console.log('      credentials:', dbgCreds);
       console.log('      attempt:', attempt, '/', maxAttempts);
 
-      const response = await geminiClient.models.generateContent({
+      const response = await client.models.generateContent({
         model: dbgModel,
         contents: prompt,
         config: {
@@ -258,7 +266,8 @@ async function generateWithNanoBananaPro(prompt) {
  * This is true image-to-image editing — the AI sees the original and modifies it.
  */
 export async function editImageWithGemini(sourceImageUrl, editPrompt) {
-  if (!geminiClient) {
+  const client = getGeminiClient();
+  if (!client) {
     throw new Error('Vertex AI not configured. Set GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS');
   }
 
@@ -311,7 +320,7 @@ export async function editImageWithGemini(sourceImageUrl, editPrompt) {
       }
 
       // Send image + edit prompt to Gemini
-      const response = await geminiClient.models.generateContent({
+      const response = await client.models.generateContent({
         model: 'gemini-2.5-flash-image',
         contents: [
           {
