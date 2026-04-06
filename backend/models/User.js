@@ -158,6 +158,8 @@ const userSchema = new mongoose.Schema({
     dailyLimit: Number, // If set, overrides global default
     notes: String // Admin notes about why override was applied
   },
+  resetPasswordToken: String,
+  resetPasswordExpires: Date,
   stats: {
     totalSessions: {
       type: Number,
