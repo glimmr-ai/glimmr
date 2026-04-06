@@ -661,12 +661,12 @@ function buildHennaShotPrompts({
 
   // Condensed quality guards to stay under DALL-E's 4000 char limit
   const qualityGuards = `
-REQUIREMENTS: EXACTLY TWO matching body parts (2 hands/feet/legs), 5 fingers per hand, 5 toes per foot. REALISTIC COLOR PHOTO on REAL HUMAN SKIN with natural skin tones and dark reddish-brown henna stain. Professional DSLR macro photography, 8K resolution, razor-sharp crisp linework, dense intricate patterns. FORBIDDEN: NO black-and-white, NO grayscale, NO illustrations, NO jewelry unless requested, NO paper/fabric surfaces.`;
+REQUIREMENTS: EXACTLY TWO matching body parts (2 hands/feet/legs), 5 fingers per hand, 5 toes per foot. REALISTIC COLOR PHOTO on REAL HUMAN SKIN with natural skin tones and dark reddish-brown henna stain. Professional DSLR macro photography, 8K resolution, razor-sharp crisp linework, dense intricate patterns. FORBIDDEN: NO black-and-white, NO grayscale, NO illustrations, NO jewelry unless requested, NO paper/fabric surfaces, NO colored overlays or cartoon characters within the design area, NO blue/green/yellow/non-henna colors inside the henna design, NO 3D objects, NO painted illustrations, NO stickers pasted on the skin. Every motif must be rendered IN HENNA STAIN (dark reddish-brown line-work) as stylized traditional illustrations integrated into the pattern — never as separate colored objects.`;
 
   // Base prompt header - emphasize REALISTIC COLOR PHOTO and specific motifs
   const motifInstruction = patternText
-    ? `MUST INCLUDE THESE SPECIFIC MOTIFS prominently in the design: ${patternText}. These motifs are NON-NEGOTIABLE and must be clearly visible.`
-    : 'Include intricate traditional motifs (paisley, mandala, floral, peacock, jaali).';
+    ? `Incorporate these motifs AS PART OF THE HENNA LINE-WORK ITSELF, drawn in the same dark reddish-brown henna stain as the rest of the design: ${patternText}. These must be stylized traditional henna illustrations — NOT separate colored objects, NOT painted illustrations, NOT 3D renderings, NOT cartoon overlays. Render every motif as flat henna stain line-art, seamlessly integrated into the surrounding intricate patterns.`
+    : 'Include intricate traditional motifs (paisley, mandala, floral, peacock, jaali) — all rendered as henna stain line-work, never as colored overlays.';
 
   const base = `REALISTIC COLOR PHOTOGRAPH of professional mehndi/henna art on REAL HUMAN SKIN with NATURAL SKIN TONES. ${sceneText} Style: ${cultural}${styleText ? `, ${styleText}` : ''}.
 ${motifInstruction}

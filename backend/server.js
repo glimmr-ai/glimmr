@@ -27,6 +27,23 @@ if (!fs.existsSync(generatedDir)) {
 // Load environment variables FIRST
 dotenv.config();
 
+// ========================================
+// GOOGLE CLOUD CREDENTIALS BOOTSTRAP
+// ========================================
+// On hosts like Railway we can't mount a credentials file, so we accept
+// the service-account JSON as an env var and write it to a temp file,
+// then point GOOGLE_APPLICATION_CREDENTIALS at it so the Google SDKs work.
+if (process.env.GOOGLE_CREDENTIALS_JSON) {
+  try {
+    const credsPath = path.join(__dirname, 'google-credentials-runtime.json');
+    fs.writeFileSync(credsPath, process.env.GOOGLE_CREDENTIALS_JSON, { mode: 0o600 });
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = credsPath;
+    console.log('☁️  Google credentials loaded from GOOGLE_CREDENTIALS_JSON env var');
+  } catch (err) {
+    console.error('❌ Failed to write Google credentials from env var:', err.message);
+  }
+}
+
 // Fail fast if required environment variables are missing
 const requiredEnv = ['JWT_SECRET', 'MONGODB_URI', 'REDIS_URL'];
 const missing = requiredEnv.filter((k) => !process.env[k]);
