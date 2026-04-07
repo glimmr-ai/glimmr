@@ -10,13 +10,25 @@ function inferBodyPartFromDesign(
   design: { title?: string; description?: string },
   analysisBodyPart?: string
 ): string {
-  // Check design title and description for body part clues
+  // Trust the upstream analysis body part if it's a known value — don't second-guess it.
+  const known = ['hands', 'arms', 'feet', 'legs'];
+  if (analysisBodyPart && known.includes(analysisBodyPart.toLowerCase())) {
+    return analysisBodyPart.toLowerCase();
+  }
+
+  // Otherwise infer from text using WORD-BOUNDARY matches (substring matching
+  // misclassifies e.g. "knuckle" → "knee", or any stray "sole"/"calf" in copy).
   const text = `${design.title || ''} ${design.description || ''}`.toLowerCase();
-  if (text.includes('foot') || text.includes('feet') || text.includes('toe') || text.includes('ankle') || text.includes('payal') || text.includes('sole')) return 'feet';
-  if (text.includes('leg') || text.includes('shin') || text.includes('calf') || text.includes('knee')) return 'legs';
-  if (text.includes('arm') || text.includes('elbow') || text.includes('forearm') || text.includes('sleeve')) return 'arms';
-  if (text.includes('hand') || text.includes('palm') || text.includes('finger') || text.includes('wrist') || text.includes('mehndi') || text.includes('mehendi')) return analysisBodyPart || 'hands';
-  return analysisBodyPart || 'hands';
+  const hasWord = (words: string[]) =>
+    words.some((w) => new RegExp(`\\b${w}\\b`).test(text));
+
+  // Check HANDS first — it's the most common and the most specific cues live here.
+  if (hasWord(['hand', 'hands', 'palm', 'palms', 'finger', 'fingers', 'fingertip', 'fingertips', 'knuckle', 'knuckles', 'wrist', 'mehndi', 'mehendi'])) return 'hands';
+  if (hasWord(['arm', 'arms', 'elbow', 'forearm', 'bicep', 'sleeve'])) return 'arms';
+  if (hasWord(['foot', 'feet', 'toe', 'toes', 'ankle', 'payal', 'sole'])) return 'feet';
+  if (hasWord(['leg', 'legs', 'shin', 'calf', 'knee', 'thigh'])) return 'legs';
+
+  return 'hands';
 }
 
 interface HennaDesign {

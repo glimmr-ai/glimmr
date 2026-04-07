@@ -716,18 +716,33 @@ NOT a manicure photo - palms facing UP showing palm lines.`
     // Generate back of hand shot if requested or default (full hand)
     console.log(`   🖐️ Will generate BACK OF HAND shot: ${!wantsOnlyPalm}`);
     if (!wantsOnlyPalm) {
-      // CRITICAL: AI models struggle with "back of hand" terminology.
-      // Using completely different framing: describe it as a MANICURE PHOTO showing polished nails,
-      // which AI models ALWAYS render from the correct angle (top/dorsal view).
+      // CRITICAL: Models default to palm-up when they hear "henna" + "hands".
+      // Anchor the pose with unmistakable physical cues: visible FINGERNAILS, KNUCKLES,
+      // TENDONS, and the back of the wrist (where a watch sits). Lead with the pose,
+      // mention henna only AFTER the camera/anatomy is locked in. Hard-ban palm cues.
       shots.push(
-        `${base} SUBJECT: MANICURE-STYLE PHOTO OF EXACTLY TWO HANDS WITH HENNA.
-CRITICAL COUNT: ONLY 2 HANDS TOTAL - one left hand and one right hand. NOT 3 hands, NOT 4 hands - EXACTLY 2.
-POSE: Hands positioned like a nail salon photo - fingers extended forward, NAILS FACING CAMERA. Hands placed side by side symmetrically.
-The viewer sees: POLISHED FINGERNAILS prominently displayed, knuckle ridges, hand tendons, veins.
-The viewer does NOT see: palm lines, palm creases (palms face DOWN away from camera).
-HENNA PLACEMENT: Beautiful intricate mehndi on the TOP SURFACE of hands - from cuticles to wrist, flowing over knuckles.${denseReinforcement}
-COMPOSITION: EXACTLY 2 hands (1 left + 1 right), 5 fingers each, fingernails visible, elegant neutral background.
-REFERENCE: Like Instagram nail art but with mehndi henna patterns on hand surface.`
+        `${base} PHOTOGRAPH OF THE BACK (DORSAL SIDE) OF TWO HUMAN HANDS.
+
+ANATOMY VISIBLE TO CAMERA (this is what defines the shot):
+- FINGERNAILS on all 10 fingers, clearly visible, facing the lens
+- KNUCKLE BONES and finger joints raised and visible
+- HAND TENDONS and slight VEINS across the back of the hand
+- HAIR FOLLICLES on the skin (back of hand has hair, palms do not)
+- The BACK of the WRIST (where a wristwatch would sit), NOT the inner wrist
+
+ABSOLUTELY NOT VISIBLE (these would mean the wrong side):
+- NO palm lines, NO heart line, NO life line, NO head line
+- NO palm creases, NO soft inner-palm skin, NO finger pads
+- NO cupped or open-palm pose
+- The palms are FACING THE GROUND, hidden from camera
+
+POSE: Both hands laid FLAT with the BACK SIDE UP, like resting hands on a table for a manicure photo, fingers gently extended, side by side.
+
+HENNA: Intricate mehndi applied to the DORSAL (top) skin surface — flowing from fingernails over the knuckles and down to the back of the wrist. Central motif on the back of each hand.${denseReinforcement}
+
+COUNT: Exactly 2 hands total (1 left + 1 right), 5 fingers each, 10 fingernails visible.
+BACKGROUND: Elegant neutral.
+NEGATIVE: not palm-up, not palm reading, not fortune teller pose, no palm lines.`
       );
     }
   }
