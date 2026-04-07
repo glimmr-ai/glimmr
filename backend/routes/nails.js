@@ -576,9 +576,24 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
     nailDesign.suggestedDesigns[designIndex].imageUrl = newImageUrl;
     nailDesign.suggestedDesigns[designIndex].provider = 'vertex';
 
-    // Update metadata based on customization
+    // Update metadata based on customization (heuristic baseline)
     const updatedMeta = buildNailMetadataUpdate(designOption, customization);
     Object.assign(nailDesign.suggestedDesigns[designIndex], updatedMeta);
+
+    // Then ask Gemini to rewrite title + description so they match the new image.
+    // The heuristic just appends "Customized with: ..." which leaves stale copy
+    // (e.g. "Little Ladybugs" with a unicorn image). Best-effort — fall back silently.
+    try {
+      const regenerated = await regenerateNailTitleAndDescription(
+        nailDesign.suggestedDesigns[designIndex],
+        customization
+      );
+      if (regenerated?.title) nailDesign.suggestedDesigns[designIndex].title = regenerated.title;
+      if (regenerated?.description) nailDesign.suggestedDesigns[designIndex].description = regenerated.description;
+      if (regenerated?.reasoning) nailDesign.suggestedDesigns[designIndex].reasoning = regenerated.reasoning;
+    } catch (e) {
+      console.warn('   ⚠️ Title/description regeneration failed, keeping heuristic copy:', e.message);
+    }
 
     await nailDesign.save();
 
@@ -1116,6 +1131,58 @@ function buildNailMetadataUpdate(originalDesign, customization) {
   }
 
   return updates;
+}
+
+/**
+ * Use Gemini to rewrite title + description so they reflect the actual customized
+ * design instead of stale copy from the original. Returns null if Gemini is
+ * unavailable, so callers should keep the heuristic baseline as a fallback.
+ */
+async function regenerateNailTitleAndDescription(updatedDesign, customization) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+
+  const { GoogleGenerativeAI } = await import('@google/generative-ai');
+  const client = new GoogleGenerativeAI(apiKey);
+
+  const { zones = {}, shape = '', finish = '', length = '', styles = [], customText = '' } = customization || {};
+  const arts = Object.values(zones).flat();
+
+  const prompt = `You are writing copy for a nail design that the user just customized.
+
+ORIGINAL design (now stale — the image has been edited):
+- Title: ${updatedDesign.title || ''}
+- Description: ${(updatedDesign.description || '').replace(/\s*Customized with:.*$/i, '')}
+
+USER'S CUSTOMIZATION (this is what the new image now shows):
+${shape ? `- Shape: ${shape}\n` : ''}${finish ? `- Finish: ${finish}\n` : ''}${length ? `- Length: ${length}\n` : ''}${styles.length ? `- Styles: ${styles.join(', ')}\n` : ''}${arts.length ? `- Art elements: ${arts.join(', ')}\n` : ''}${customText ? `- Free-text request: "${customText}"\n` : ''}
+The free-text request is the MOST important signal — if the user said "I love unicorns",
+the new design has unicorns and the title/description must reflect unicorns, NOT the old theme.
+
+Return ONLY a JSON object (no markdown fences, no commentary) with this exact shape:
+{"title": "...", "description": "...", "reasoning": "..."}
+
+Rules:
+- title: 2-4 words, catchy, reflects the NEW design
+- description: 1-2 sentences describing the new design as if from scratch
+- reasoning: 1 sentence on why this design fits the request`;
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001'];
+  for (const model of models) {
+    try {
+      const genModel = client.getGenerativeModel({ model });
+      const result = await genModel.generateContent(prompt);
+      const text = result.response.text().trim();
+      // Strip accidental markdown fences
+      const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed.title || parsed.description) return parsed;
+    } catch (err) {
+      if (err.message?.includes('does not exist')) continue;
+      // Parse error or other — try next model
+    }
+  }
+  return null;
 }
 
 export default router;
