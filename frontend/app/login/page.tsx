@@ -126,6 +126,14 @@ export default function LoginPage() {
       style={{ background: 'url(/vanitybg.png) center center / cover fixed' }}
     >
       <Card className="max-w-md w-full p-8 backdrop-blur-sm bg-white/90 shadow-2xl">
+        {/* Back to home */}
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-700 mb-4"
+        >
+          <span aria-hidden="true">←</span> Back to Glimmr
+        </Link>
+
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold bg-gradient-to-r from-primary-600 to-primary-500 bg-clip-text text-transparent">
