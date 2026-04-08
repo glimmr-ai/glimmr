@@ -8,13 +8,54 @@ import Footer from '@/components/layout/Footer'
 
 const inter = Inter({ subsets: ['latin'] })
 
+const SITE_URL = 'https://glimmrapp.com';
+const SITE_TITLE = 'Glimmr — AI Beauty & Style Assistant';
+const SITE_DESCRIPTION =
+  'Personalized AI for nail art, henna designs, and complete style analysis. Upload a photo, get a look that\'s actually you — across wardrobe, nails, and mehendi.';
+
 export const metadata: Metadata = {
-  title: 'Glimmr - AI Beauty & Style Assistant',
-  description: 'Complete your perfect look with AI-powered beauty and styling recommendations',
-  keywords: ['beauty', 'styling', 'AI', 'makeup', 'jewelry', 'fashion', 'nail art', 'henna'],
-  authors: [{ name: 'Glimmr Team' }],
-  // viewport: 'width=device-width, initial-scale=1',
-  // themeColor: '#FF6B6B',
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  keywords: [
+    'AI beauty',
+    'AI nail art',
+    'AI henna designs',
+    'AI mehendi',
+    'style analysis',
+    'color analysis',
+    'AI fashion',
+    'personalized beauty',
+    'bridal mehendi',
+    'nail design generator',
+  ],
+  authors: [{ name: 'Glimmr' }],
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: SITE_URL,
+    siteName: 'Glimmr',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: '/fireflyvanity.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'Glimmr — AI Beauty & Style Assistant',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: ['/fireflyvanity.jpg'],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 }
 
 export default function RootLayout({

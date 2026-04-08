@@ -106,7 +106,9 @@ const allowedOrigins = [
   'http://localhost:3001',
   'http://127.0.0.1:3000',
   'https://glimmr-prod.vercel.app',
-  'https://glimmr-prod-86bqrwipw-glimmr.vercel.app'
+  'https://glimmr-prod-86bqrwipw-glimmr.vercel.app',
+  'https://glimmrapp.com',
+  'https://www.glimmrapp.com'
 ];
 
 // Add production origins from environment variable
