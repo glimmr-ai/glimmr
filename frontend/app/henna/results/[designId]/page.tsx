@@ -244,30 +244,34 @@ export default function HennaResultsPage() {
     }
   };
 
-  const handleDownload = async () => {
-    if (!design) return;
-
-    const currentDesign = design.suggestedDesigns[selectedDesign];
-    if (!currentDesign.imageUrl) {
-      alert('Please wait for the image to finish generating before downloading.');
-      return;
-    }
-
+  const downloadImageByUrl = async (imageUrl: string, filename: string) => {
     try {
-      const response = await fetch(`/api/download-image?url=${encodeURIComponent(currentDesign.imageUrl)}`);
+      const response = await fetch(`/api/download-image?url=${encodeURIComponent(imageUrl)}`);
+      if (!response.ok) throw new Error(`Proxy ${response.status}`);
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${currentDesign.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.png`;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Download failed:', err);
-      window.open(currentDesign.imageUrl, '_blank');
+      window.open(imageUrl, '_blank');
     }
+  };
+
+  const handleDownload = async () => {
+    if (!design) return;
+    const currentDesign = design.suggestedDesigns[selectedDesign];
+    if (!currentDesign.imageUrl) {
+      alert('Please wait for the image to finish generating before downloading.');
+      return;
+    }
+    const safeTitle = (currentDesign.title || 'henna_design').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    await downloadImageByUrl(currentDesign.imageUrl, `${safeTitle}.png`);
   };
 
   const handleCustomize = async (customization: CustomizationData) => {
@@ -483,48 +487,65 @@ export default function HennaResultsPage() {
                   {currentDesign.editHistory && currentDesign.editHistory.length > 0 && (
                     <div className="mt-4">
                       <p className="text-xs font-semibold text-gray-500 mb-2">Version History ({currentDesign.editHistory.length} previous)</p>
-                      <div className="flex gap-2 overflow-x-auto pb-2">
-                        {currentDesign.editHistory.map((version, idx) => (
-                          <button
-                            key={idx}
-                            onClick={async () => {
-                              if (!confirm('Restore this version? Current design will be saved to history.')) return;
-                              try {
-                                const token = localStorage.getItem('token');
-                                const resp = await fetch(getApiUrl(`henna/design/${designId}/restore`), {
-                                  method: 'POST',
-                                  headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ designIndex: selectedDesign, historyIndex: idx }),
-                                });
-                                const data = await resp.json();
-                                if (!resp.ok) throw new Error(data.message);
-                                if (design) {
-                                  const updatedDesigns = [...design.suggestedDesigns];
-                                  updatedDesigns[selectedDesign].imageUrl = data.data.imageUrl;
-                                  // Refetch to get updated history
-                                  const refetch = await fetch(getApiUrl(`henna/design/${designId}`), {
-                                    headers: { 'Authorization': `Bearer ${token}` },
-                                  });
-                                  const refetchData = await refetch.json();
-                                  if (refetchData.success) setDesign(refetchData.data);
-                                }
-                              } catch (err: any) {
-                                alert(err.message || 'Restore failed');
-                              }
-                            }}
-                            className="flex-shrink-0 group relative"
-                            title={`${version.action} — ${new Date(version.createdAt).toLocaleString()}`}
-                          >
-                            <img
-                              src={version.imageUrl}
-                              alt={`Version ${idx + 1}`}
-                              className="w-16 h-16 rounded-lg object-cover border-2 border-gray-200 group-hover:border-orange-400 transition-colors"
-                            />
-                            <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[9px] text-center rounded-b-lg py-0.5">
-                              {version.action === 'customize' ? 'Edit' : version.action === 'regenerate' ? 'Regen' : 'Restore'}
-                            </span>
-                          </button>
-                        ))}
+                      <p className="text-[11px] text-gray-500 mb-2">Download any previous version, or restore it to make it the current design.</p>
+                      <div className="flex gap-3 overflow-x-auto pb-2">
+                        {currentDesign.editHistory.map((version, idx) => {
+                          const safeTitle = (currentDesign.title || 'henna_design').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+                          const onRestore = async () => {
+                            if (!confirm('Restore this version? Current design will be saved to history.')) return;
+                            try {
+                              const token = localStorage.getItem('token');
+                              const resp = await fetch(getApiUrl(`henna/design/${designId}/restore`), {
+                                method: 'POST',
+                                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ designIndex: selectedDesign, historyIndex: idx }),
+                              });
+                              const data = await resp.json();
+                              if (!resp.ok) throw new Error(data.message);
+                              // Refetch to get updated history
+                              const refetch = await fetch(getApiUrl(`henna/design/${designId}`), {
+                                headers: { 'Authorization': `Bearer ${token}` },
+                              });
+                              const refetchData = await refetch.json();
+                              if (refetchData.success) setDesign(refetchData.data);
+                            } catch (err: any) {
+                              alert(err.message || 'Restore failed');
+                            }
+                          };
+                          return (
+                            <div key={idx} className="flex-shrink-0 w-20">
+                              <div
+                                className="relative rounded-lg overflow-hidden border-2 border-gray-200"
+                                title={`${version.action} — ${new Date(version.createdAt).toLocaleString()}`}
+                              >
+                                <img
+                                  src={version.imageUrl}
+                                  alt={`Version ${idx + 1}`}
+                                  className="w-20 h-20 object-cover"
+                                />
+                                <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[9px] text-center py-0.5">
+                                  {version.action === 'customize' ? 'Edit' : version.action === 'regenerate' ? 'Regen' : 'Restore'}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex gap-1">
+                                <button
+                                  onClick={() => downloadImageByUrl(version.imageUrl, `${safeTitle}_v${idx + 1}.png`)}
+                                  className="flex-1 text-[9px] px-1 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-700"
+                                  title="Download this version"
+                                >
+                                  Download
+                                </button>
+                                <button
+                                  onClick={onRestore}
+                                  className="flex-1 text-[9px] px-1 py-1 rounded bg-orange-100 hover:bg-orange-200 text-orange-700"
+                                  title="Restore this version"
+                                >
+                                  Restore
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

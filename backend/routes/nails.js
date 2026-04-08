@@ -534,6 +534,19 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
       skinAnalysis: nailDesign.analysis?.skinAnalysis || null
     });
 
+    // Save current version to edit history before overwriting
+    if (designOption.imageUrl) {
+      if (!nailDesign.suggestedDesigns[designIndex].editHistory) {
+        nailDesign.suggestedDesigns[designIndex].editHistory = [];
+      }
+      nailDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'regenerate',
+        createdAt: new Date(),
+      });
+    }
+
     // Update the design
     nailDesign.suggestedDesigns[designIndex].imageUrl = result.imageUrl;
     await nailDesign.save();
@@ -662,6 +675,62 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
   } catch (error) {
     console.error(`[User: ${req.userId}] Nail customize error:`, error);
     res.status(500).json({ success: false, message: 'Customization failed: ' + error.message });
+  }
+});
+
+// POST /api/nails/design/:designId/restore - Restore a previous version from edit history
+router.post('/design/:designId/restore', authenticate, async (req, res) => {
+  try {
+    const { designId } = req.params;
+    const { designIndex = 0, historyIndex } = req.body;
+
+    const nailDesign = await NailDesign.findById(designId);
+    if (!nailDesign) {
+      return res.status(404).json({ success: false, message: 'Nail design not found' });
+    }
+    if (nailDesign.userId.toString() !== req.userId) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const designOption = nailDesign.suggestedDesigns[designIndex];
+    if (!designOption) {
+      return res.status(400).json({ success: false, message: 'Invalid design index' });
+    }
+
+    const history = designOption.editHistory || [];
+    if (historyIndex < 0 || historyIndex >= history.length) {
+      return res.status(400).json({ success: false, message: 'Invalid history index' });
+    }
+
+    const versionToRestore = history[historyIndex];
+
+    // Save current version to history before restoring
+    if (designOption.imageUrl) {
+      nailDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'restore',
+        createdAt: new Date(),
+      });
+    }
+
+    // Restore the old version
+    nailDesign.suggestedDesigns[designIndex].imageUrl = versionToRestore.imageUrl;
+    nailDesign.suggestedDesigns[designIndex].provider = versionToRestore.provider || 'unknown';
+    await nailDesign.save();
+
+    console.log(`✅ Restored nail design ${designIndex} to version from ${versionToRestore.createdAt}`);
+
+    res.json({
+      success: true,
+      data: {
+        imageUrl: versionToRestore.imageUrl,
+        provider: versionToRestore.provider,
+      },
+    });
+  } catch (error) {
+    console.error(`[User: ${req.userId}] Nail restore error:`, error);
+    res.status(500).json({ success: false, message: 'Restore failed: ' + error.message });
   }
 });
 
