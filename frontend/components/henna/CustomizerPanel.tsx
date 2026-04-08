@@ -303,11 +303,13 @@ export default function CustomizerPanel({ onCustomize, isGenerating, bodyPart, c
           <label className="block text-sm font-semibold text-gray-800 mb-2">Custom Instructions</label>
           <textarea
             value={customText}
-            onChange={(e) => setCustomText(e.target.value)}
+            onChange={(e) => setCustomText(e.target.value.slice(0, 500))}
             placeholder="e.g. Make the center mandala larger, add more peacock motifs on the fingers, keep wrist band minimal..."
             className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-300 focus:border-orange-300 resize-none"
             rows={3}
+            maxLength={500}
           />
+          <p className="text-xs text-gray-400 mt-1 text-right">{customText.length}/500</p>
         </div>
 
         {/* ── Apply Button ── */}

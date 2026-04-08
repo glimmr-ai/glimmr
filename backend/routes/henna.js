@@ -12,6 +12,7 @@ import { editImageWithGemini } from '../services/imageGeneration.js';
 import { searchHennaArtists } from '../services/hennaArtistSearch.js';
 import { generateDIYTutorial } from '../services/hennaDIYTutorial.js';
 import { compressUploadedImages } from '../utils/imageProcessor.js';
+import { moderateFields, capCustomText, MAX_CUSTOM_TEXT_LENGTH } from '../utils/contentModeration.js';
 
 const router = express.Router();
 
@@ -212,6 +213,20 @@ router.post('/analyze', authenticate, upload.fields([
       return res.status(400).json({
         success: false,
         message: 'Text description is required'
+      });
+    }
+
+    // Cap and run our expanded moderation on the user-supplied text BEFORE
+    // we spend time/money on AI analysis. The vision analysis pipeline still
+    // runs its own check (defense in depth).
+    const cappedTextDescription = capCustomText(textDescription, 2000);
+    const earlyModeration = moderateFields([cappedTextDescription]);
+    if (!earlyModeration.safe) {
+      console.warn(`[User: ${req.userId}] Henna create blocked (${earlyModeration.category})`);
+      return res.status(400).json({
+        success: false,
+        message: earlyModeration.reason,
+        category: earlyModeration.category,
       });
     }
 
@@ -632,6 +647,28 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
 
     if (!designOption.imageUrl) {
       return res.status(400).json({ success: false, message: 'Design has no image to customize' });
+    }
+
+    // Cap and moderate user-supplied free text and zone values before they
+    // reach the image editor. The provider safety filters are still the main
+    // backstop, but this is the first line of defense.
+    if (customization && typeof customization === 'object') {
+      customization.customText = capCustomText(customization.customText, MAX_CUSTOM_TEXT_LENGTH);
+    }
+    const moderationFields = [
+      customization?.customText,
+      ...(Array.isArray(customization?.styles) ? customization.styles : []),
+      ...(Array.isArray(customization?.globalPatterns) ? customization.globalPatterns : []),
+      ...Object.values(customization?.zones || {}).flat().filter(v => typeof v === 'string'),
+    ];
+    const moderation = moderateFields(moderationFields);
+    if (!moderation.safe) {
+      console.warn(`[User: ${req.userId}] Henna customize blocked (${moderation.category}): "${(customization?.customText || '').substring(0, 100)}"`);
+      return res.status(400).json({
+        success: false,
+        message: moderation.reason,
+        category: moderation.category,
+      });
     }
 
     // Build edit instructions from the customization data
