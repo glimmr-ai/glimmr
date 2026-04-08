@@ -14,19 +14,28 @@ const __dirname = path.dirname(__filename);
 // Navigate from /services to /backend root
 const backendRoot = path.dirname(__dirname);
 
-// Initialize Google Cloud Storage
-let gcsStorage = null;
+// Initialize Google Cloud Storage LAZILY.
+// On hosts like Railway, the runtime bootstrap that writes
+// GOOGLE_APPLICATION_CREDENTIALS from GOOGLE_CREDENTIALS_JSON may not have
+// executed yet when this module is first imported. Initializing eagerly here
+// caused gcsBucket to stay null forever, so every generated image fell through
+// to Railway's ephemeral local disk and disappeared on the next deploy.
 let gcsBucket = null;
+let gcsChecked = false;
 const GCS_BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'glimmr-generated-images';
 
-if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+function getGcsBucket() {
+  if (gcsChecked) return gcsBucket;
+  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) return null; // try again later
+  gcsChecked = true;
   try {
-    gcsStorage = new Storage();
+    const gcsStorage = new Storage();
     gcsBucket = gcsStorage.bucket(GCS_BUCKET_NAME);
-    console.log(`☁️  GCS initialized: bucket="${GCS_BUCKET_NAME}"`);
+    console.log(`☁️  GCS initialized lazily: bucket="${GCS_BUCKET_NAME}"`);
   } catch (err) {
     console.warn('⚠️  GCS initialization failed, falling back to local storage:', err.message);
   }
+  return gcsBucket;
 }
 
 // Use separate DALL-E key (Glimmr) for image generation, fallback to regular OpenAI key
@@ -71,10 +80,11 @@ async function saveBase64Image(base64Data) {
   const filename = `imagen-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${imageType}`;
 
   // ── Try GCS first ──
-  if (gcsBucket) {
+  const bucket = getGcsBucket();
+  if (bucket) {
     try {
       const gcsPath = `generated/${filename}`;
-      const file = gcsBucket.file(gcsPath);
+      const file = bucket.file(gcsPath);
       await file.save(buffer, {
         metadata: { contentType: mimeType },
         resumable: false,
