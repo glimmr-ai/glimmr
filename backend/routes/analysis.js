@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
 import User from '../models/User.js';
@@ -9,6 +10,8 @@ import SystemSettings from '../models/SystemSettings.js';
 import { analyzeStyleWithAI } from '../services/visionAnalysis.js';
 import { compressUploadedImages, generateImageHash, generateCacheKey } from '../utils/imageProcessor.js';
 import { getCachedAnalysis, setCachedAnalysis, checkRateLimit } from '../utils/cache.js';
+import { moderateImageFile, detectFacesInImage } from '../utils/imageModeration.js';
+import { uploadFilePathToGcs } from '../utils/gcsUpload.js';
 
 const router = express.Router();
 
@@ -180,8 +183,52 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       }
     }
 
-    // Get photo paths
-    const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
+    // Image moderation: SafeSearch + face detection on every upload.
+    // Style analysis only makes sense for a photo containing a person — if
+    // there's no face we reject instead of letting Gemini hallucinate a
+    // face shape / skin tone / etc. from a dress or landscape photo.
+    for (const file of req.files) {
+      const mod = await moderateImageFile(file.path);
+      if (!mod.safe) {
+        // Delete all uploaded files on rejection so nothing is persisted
+        for (const f of req.files) {
+          try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(400).json({ success: false, message: mod.reason });
+      }
+      const faceCheck = await detectFacesInImage(file.path);
+      if (!faceCheck.hasFace) {
+        for (const f of req.files) {
+          try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(400).json({
+          success: false,
+          message: "We couldn't find a person in your photo. Please upload a clear photo of yourself (a selfie works great!) so we can analyze your style.",
+        });
+      }
+    }
+
+    // Upload every photo to GCS so the URLs survive Railway redeploys.
+    // We keep the local paths around for the analyzer (which still reads
+    // from disk) and delete them at the end of the request.
+    const localPhotoPaths = req.files.map(file => `/uploads/${file.filename}`);
+    let photoPaths;
+    try {
+      photoPaths = await Promise.all(
+        req.files.map(file =>
+          uploadFilePathToGcs(file.path, { subdir: 'style-uploads', mimeType: file.mimetype })
+        )
+      );
+    } catch (err) {
+      console.error('GCS upload failed for style analysis photos:', err.message);
+      for (const f of req.files) {
+        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+      }
+      return res.status(503).json({
+        success: false,
+        message: 'Could not save your photos right now. Please try again in a moment.',
+      });
+    }
 
     // Generate cache key from image hashes
     console.log('🔑 Generating cache key...');
@@ -244,7 +291,7 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
     await session.save();
     
     // Perform analysis with tracking
-    const analysis = await analyzeStyleWithAI(photoPaths, req.userId, session._id);
+    const analysis = await analyzeStyleWithAI(localPhotoPaths, req.userId, session._id);
     console.log('✅ AI analysis complete');
 
     // Cache the result
@@ -286,6 +333,13 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       success: false,
       message: 'Analysis failed: ' + error.message
     });
+  } finally {
+    // Clean up local temp files — we've already copied them to GCS.
+    if (req.files) {
+      for (const f of req.files) {
+        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+      }
+    }
   }
 });
 
@@ -391,16 +445,26 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
     const analysis = await analyzeStyleWithAI(session.photos, req.userId, session._id);
     console.log('✅ Retry analysis complete');
 
-    // Generate cache key and cache the new result
-    const fs = await import('fs/promises');
-    const imageHashes = await Promise.all(
-      session.photos.map(async (photoPath) => {
-        const fullPath = path.join(process.cwd(), photoPath.substring(1)); // Remove leading /
-        return generateImageHash(fullPath);
-      })
-    );
-    const cacheKey = generateCacheKey(imageHashes);
-    await setCachedAnalysis(cacheKey, analysis);
+    // Best-effort cache refresh. session.photos may be remote GCS URLs now,
+    // so we hash the fetched bytes instead of reading from the local disk.
+    try {
+      const imageHashes = await Promise.all(
+        session.photos.map(async (photoPath) => {
+          if (/^https?:\/\//i.test(photoPath)) {
+            const resp = await fetch(photoPath);
+            if (!resp.ok) throw new Error(`fetch ${resp.status}`);
+            const buf = Buffer.from(await resp.arrayBuffer());
+            return crypto.createHash('sha256').update(buf).digest('hex');
+          }
+          const fullPath = path.join(process.cwd(), photoPath.replace(/^\//, ''));
+          return generateImageHash(fullPath);
+        })
+      );
+      const cacheKey = generateCacheKey(imageHashes);
+      await setCachedAnalysis(cacheKey, analysis);
+    } catch (cacheErr) {
+      console.warn('Retry cache refresh skipped:', cacheErr.message);
+    }
 
     // Update session with new results
     session.analysis = analysis;
@@ -450,9 +514,11 @@ router.delete('/session/:sessionId', authenticate, async (req, res) => {
       });
     }
 
-    // Delete associated files
+    // Delete associated local files. GCS-hosted photos are left in place
+    // (cheap, and other sessions may reference them via the hash cache).
     session.photos.forEach(photoPath => {
-      const fullPath = path.join(process.cwd(), photoPath);
+      if (/^https?:\/\//i.test(photoPath)) return;
+      const fullPath = path.join(process.cwd(), photoPath.replace(/^\//, ''));
       if (fs.existsSync(fullPath)) {
         fs.unlinkSync(fullPath);
       }

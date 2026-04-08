@@ -373,10 +373,16 @@ export default function ResultsPage() {
               <Card className="p-6">
                 <h2 className="text-2xl font-semibold text-gray-900 mb-4">Your Photos</h2>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {sessionData.photos.map((photo, index) => (
+                  {sessionData.photos.map((photo, index) => {
+                    // New uploads are absolute GCS URLs; legacy rows may be
+                    // relative /uploads/... paths pointing at the backend.
+                    const src = /^https?:\/\//i.test(photo)
+                      ? photo
+                      : `${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || ''}${photo}`;
+                    return (
                     <div key={index} className="aspect-square rounded-lg overflow-hidden border-2 border-gray-200 hover:border-primary-400 transition-colors">
                       <img
-                        src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || 'http://localhost:5001'}${photo}`}
+                        src={src}
                         alt={`Analyzed photo ${index + 1}`}
                         className="w-full h-full object-cover"
                         onError={(e) => {
@@ -385,7 +391,8 @@ export default function ResultsPage() {
                         }}
                       />
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </Card>
             )}
@@ -462,15 +469,15 @@ export default function ResultsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
                     <p className="text-sm text-gray-600">Face Shape</p>
-                    <p className="font-medium">{sessionData.analysis.features.faceShape}</p>
+                    <p className="font-medium">{sessionData.analysis.features.faceShape || 'Not visible'}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Hair Color</p>
-                    <p className="font-medium">{sessionData.analysis.features.hairColor}</p>
+                    <p className="font-medium">{sessionData.analysis.features.hairColor || 'Not visible'}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Eye Color</p>
-                    <p className="font-medium">{sessionData.analysis.features.eyeColor}</p>
+                    <p className="font-medium">{sessionData.analysis.features.eyeColor || 'Not visible'}</p>
                   </div>
                 </div>
               </Card>

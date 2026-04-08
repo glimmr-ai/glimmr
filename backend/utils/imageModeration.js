@@ -123,6 +123,31 @@ export async function moderateImageFile(filePath) {
 }
 
 /**
+ * Detect whether at least one face is visible in an image file.
+ * Used to gate style-analysis uploads so we never try to analyze a photo
+ * that has no person in it (which used to cause Gemini to hallucinate
+ * face shape, hair color, etc., or return enum values the schema rejects).
+ *
+ * Returns { hasFace: boolean, faceCount: number, error?: string }.
+ * On any Vision error, falls back to { hasFace: false, error } — the
+ * caller decides whether to fail closed or pass through.
+ */
+export async function detectFacesInImage(filePath) {
+  const client = getVisionClient();
+  if (!client) {
+    return { hasFace: false, faceCount: 0, error: 'vision_unavailable' };
+  }
+  try {
+    const [result] = await client.faceDetection(filePath);
+    const faces = result?.faceAnnotations || [];
+    return { hasFace: faces.length > 0, faceCount: faces.length };
+  } catch (err) {
+    console.error('Face detection error:', err.message);
+    return { hasFace: false, faceCount: 0, error: err.message };
+  }
+}
+
+/**
  * Check every uploaded file across the multer req.files object. Deletes
  * rejected files from disk immediately so we never persist them.
  *

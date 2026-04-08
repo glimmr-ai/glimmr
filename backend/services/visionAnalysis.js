@@ -99,25 +99,35 @@ async function getAnthropicClient() {
  */
 async function prepareImages(photoPaths) {
   const images = [];
-  
+
   for (let i = 0; i < photoPaths.length; i++) {
     const photoPath = photoPaths[i];
-    // Remove leading slash if present
-    const cleanPath = photoPath.startsWith('/') ? photoPath.substring(1) : photoPath;
-    const fullPath = path.join(process.cwd(), cleanPath);
-    
-    console.log(`   Loading image ${i + 1}:`, fullPath);
-    
-    if (!fs.existsSync(fullPath)) {
-      throw new Error(`Image file not found: ${fullPath}`);
+    let imageData;
+    let fullPath = photoPath;
+
+    if (/^https?:\/\//i.test(photoPath)) {
+      // Remote URL (e.g. GCS) — fetch into a buffer
+      console.log(`   Fetching image ${i + 1}:`, photoPath);
+      const resp = await fetch(photoPath);
+      if (!resp.ok) throw new Error(`Failed to fetch image: ${resp.status}`);
+      const arr = await resp.arrayBuffer();
+      imageData = Buffer.from(arr);
+    } else {
+      // Local path (leading-slash tolerated)
+      const cleanPath = photoPath.startsWith('/') ? photoPath.substring(1) : photoPath;
+      fullPath = path.join(process.cwd(), cleanPath);
+      console.log(`   Loading image ${i + 1}:`, fullPath);
+      if (!fs.existsSync(fullPath)) {
+        throw new Error(`Image file not found: ${fullPath}`);
+      }
+      imageData = fs.readFileSync(fullPath);
     }
-    
-    const imageData = fs.readFileSync(fullPath);
+
     const base64 = imageData.toString('base64');
     console.log(`   ✅ Image ${i + 1} loaded (${Math.round(base64.length / 1024)}KB)`);
-    
-    // Determine media type
-    const ext = path.extname(photoPath).toLowerCase();
+
+    // Determine media type from extension (GCS URLs still carry one)
+    const ext = path.extname(photoPath.split('?')[0]).toLowerCase();
     const mediaTypes = {
       '.jpg': 'image/jpeg',
       '.jpeg': 'image/jpeg',
@@ -125,7 +135,7 @@ async function prepareImages(photoPaths) {
       '.webp': 'image/webp'
     };
     const mediaType = mediaTypes[ext] || 'image/jpeg';
-    
+
     images.push({ base64, mediaType, fullPath });
   }
   
@@ -414,10 +424,27 @@ function validateAndNormalizeAnalysis(analysis) {
   const skinTones = ['Very Fair', 'Fair', 'Light', 'Medium', 'Tan', 'Deep', 'Very Deep'];
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
   const ageGroups = ['baby', 'toddler', 'child', 'teen', 'adult'];
+  const genders = ['male', 'female', 'non-binary', 'not-specified'];
+
+  // Gender must match the enum on StyleSession.analysis.gender or the
+  // save will blow up. Gemini sometimes returns freeform strings like
+  // "N/A - no person visible" when it can't decide — coerce to the
+  // closest enum value rather than passing garbage straight to mongoose.
+  const rawGender = (analysis.gender || '').toString().toLowerCase().trim();
+  let normalizedGender = 'not-specified';
+  if (genders.includes(rawGender)) {
+    normalizedGender = rawGender;
+  } else if (rawGender.includes('female') || rawGender === 'f' || rawGender.includes('woman')) {
+    normalizedGender = 'female';
+  } else if (rawGender.includes('male') && !rawGender.includes('female')) {
+    normalizedGender = 'male';
+  } else if (rawGender.includes('non') || rawGender.includes('nb') || rawGender.includes('enby')) {
+    normalizedGender = 'non-binary';
+  }
 
   return {
     ageGroup: ageGroups.includes(analysis.ageGroup?.toLowerCase()) ? analysis.ageGroup.toLowerCase() : 'adult',
-    gender: analysis.gender || 'not-specified',
+    gender: normalizedGender,
     dominantColors: Array.isArray(analysis.dominantColors) && analysis.dominantColors.length > 0 
       ? analysis.dominantColors 
       : ['#2C3E50', '#E74C3C', '#3498DB', '#F39C12'],
@@ -429,9 +456,11 @@ function validateAndNormalizeAnalysis(analysis) {
     skinTone: skinTones.includes(analysis.skinTone) ? analysis.skinTone : 'Medium',
     seasonType: seasons.includes(analysis.seasonType) ? analysis.seasonType : 'Autumn',
     features: {
-      faceShape: analysis.features?.faceShape || 'Oval',
-      hairColor: analysis.features?.hairColor || 'Brown',
-      eyeColor: analysis.features?.eyeColor || 'Brown'
+      // Don't fabricate defaults — if Gemini couldn't see a feature, leave
+      // it null so the UI can say "Not visible" instead of lying.
+      faceShape: analysis.features?.faceShape || null,
+      hairColor: analysis.features?.hairColor || null,
+      eyeColor: analysis.features?.eyeColor || null
     },
     currentStyle: analysis.currentStyle || 'Casual',
     recommendations: Array.isArray(analysis.recommendations) && analysis.recommendations.length > 0
