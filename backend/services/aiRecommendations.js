@@ -399,13 +399,22 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
           const heroPromise = (async () => {
             if (outfit.imageUrl) return outfit.imageUrl; // trust whatever the model provided
             const itemsDesc = (outfit.items || []).slice(0, 6).join(', ');
+            // Prompt is engineered to force a full-body lookbook shot —
+            // leading with "full body head to toe" and explicitly
+            // forbidding close-ups / beauty shots, otherwise Flux tends
+            // to interpret words like "glow" / "chic" / "evening" as a
+            // makeup portrait rather than an outfit photo.
             const prompt = [
-              `Full-body fashion photograph of a ${ageGroup || 'adult'} ${genderWord}`,
+              'Full body head-to-toe fashion lookbook photograph',
+              'showing the complete outfit from head to feet',
+              `featuring an ${ageGroup || 'adult'} ${genderWord}`,
               skinTone ? `with ${skinTone.toLowerCase()} skin` : '',
               hairColor ? `and ${hairColor.toLowerCase()} hair` : '',
-              `wearing an outfit: ${itemsDesc}`,
-              outfit.occasion ? `styled for ${outfit.occasion}` : '',
-              'clean studio background, soft natural lighting, editorial fashion photography, photorealistic, magazine quality',
+              `wearing: ${itemsDesc}`,
+              outfit.occasion ? `for ${outfit.occasion}` : '',
+              'standing pose, full figure visible, plain studio background, soft even lighting',
+              'editorial fashion catalog style, photorealistic, magazine quality',
+              'NOT a close-up, NOT a portrait, NOT a beauty shot, NOT cropped at the waist',
             ]
               .filter(Boolean)
               .join(', ');
