@@ -542,6 +542,114 @@ function normalizeStyleTips(tips, gender) {
 }
 
 /**
+ * Enrich each "suits" tip with a thumbnail. Hair suggestions get a
+ * Flux-generated reference portrait grounded in the user's coloring and
+ * age group. Eyewear/jewelry/makeup suggestions get Amazon product
+ * thumbnails so they're shoppable. Failures are non-fatal — any tip that
+ * couldn't be enriched just renders as text like before.
+ *
+ * Capped at 4 hair images per session to bound cost and latency.
+ */
+async function enrichStyleTipsWithImages(styleTips, analysis) {
+  if (!styleTips) return styleTips;
+
+  const { searchAmazonProducts } = await import('./amazonProducts.js');
+  const { generateReferenceImage } = await import('./imageGeneration.js');
+
+  const gender = analysis.gender;
+  const ageGroup = analysis.ageGroup;
+  const skinTone = analysis.skinTone;
+  const hairColor = analysis.features?.hairColor;
+
+  const genderWord =
+    gender === 'male' ? 'man' : gender === 'female' ? 'woman' : 'person';
+  const genderPrefix = gender === 'male' ? 'mens' : gender === 'female' ? 'womens' : '';
+
+  // --- Hair: generate reference portraits via Flux ------------------------
+  const enrichHairSuits = async (suits) => {
+    if (!Array.isArray(suits) || suits.length === 0) return suits;
+    // Cap to 4 to bound cost/latency (~$0.003 × 4 ≈ $0.012 per session).
+    const capped = suits.slice(0, 4);
+    const results = await Promise.all(
+      capped.map(async (text) => {
+        const prompt = [
+          `Professional studio portrait photograph of a ${ageGroup || 'adult'} ${genderWord}`,
+          hairColor ? `with ${hairColor.toLowerCase()} hair` : '',
+          skinTone ? `and ${skinTone.toLowerCase()} skin tone` : '',
+          `styled with ${text}`,
+          'neutral grey background, soft even lighting, high-end photography, photorealistic, head and shoulders, looking at camera',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        const imageUrl = await generateReferenceImage(prompt, { aspectRatio: '1:1' });
+        return { text, imageUrl: imageUrl || null };
+      })
+    );
+    // Tail items beyond the cap stay as plain strings so the UI still
+    // shows them as text-only bullets.
+    const tail = suits.slice(4).map((text) => ({ text, imageUrl: null }));
+    return [...results, ...tail];
+  };
+
+  // --- Product categories: enrich via Amazon product search --------------
+  const productQueryFor = {
+    eyewear: (s) => `${genderPrefix} ${s} sunglasses`.trim(),
+    jewelry: (s) => `${genderPrefix} ${s}`.trim(),
+    lips: (s) => `${s} lipstick`,
+    eyes: (s) => `${s} eyeshadow`,
+  };
+
+  const enrichProductSuits = async (suits, category) => {
+    if (!Array.isArray(suits) || suits.length === 0) return suits;
+    return Promise.all(
+      suits.map(async (text) => {
+        try {
+          const query = productQueryFor[category](text);
+          const [top] = await searchAmazonProducts(query, { maxResults: 1 });
+          return {
+            text,
+            imageUrl: top?.imageUrl || null,
+            purchaseUrl: top?.purchaseUrl || null,
+          };
+        } catch {
+          return { text, imageUrl: null, purchaseUrl: null };
+        }
+      })
+    );
+  };
+
+  const enrichSection = async (section, category) => {
+    if (!section) return section;
+    const suits =
+      category === 'hairstyle'
+        ? await enrichHairSuits(section.suits)
+        : await enrichProductSuits(section.suits, category);
+    return { ...section, suits };
+  };
+
+  // Fire all categories in parallel
+  const [hairstyle, eyewear, jewelry, lips, eyes] = await Promise.all([
+    enrichSection(styleTips.hairstyle, 'hairstyle'),
+    enrichSection(styleTips.eyewear, 'eyewear'),
+    enrichSection(styleTips.jewelry, 'jewelry'),
+    styleTips.makeup ? enrichSection(styleTips.makeup.lips, 'lips') : Promise.resolve(null),
+    styleTips.makeup ? enrichSection(styleTips.makeup.eyes, 'eyes') : Promise.resolve(null),
+  ]);
+
+  const enriched = { hairstyle, eyewear, jewelry };
+  if (styleTips.makeup) {
+    enriched.makeup = {
+      lips,
+      eyes,
+      ...(styleTips.makeup.complexion ? { complexion: styleTips.makeup.complexion } : {}),
+    };
+  } else {
+    enriched.makeup = null;
+  }
+  return enriched;
+}
+
+/**
  * Fallback analysis when all AI services are unavailable
  */
 function getFallbackAnalysis() {
@@ -661,10 +769,21 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
       
       const analysis = parseResponse(responseText);
       const normalized = validateAndNormalizeAnalysis(analysis);
-      
+
       // Ensure confidence is high for AI-powered analysis (not fallback)
       if (normalized.confidence < 70) {
         normalized.confidence = 85; // Set default high confidence for real AI analysis
+      }
+
+      // Enrich style tips with images (Flux-generated hair refs, Amazon
+      // thumbnails for the rest). Non-fatal — text tips still render if
+      // enrichment fails.
+      if (normalized.styleTips) {
+        try {
+          normalized.styleTips = await enrichStyleTipsWithImages(normalized.styleTips, normalized);
+        } catch (enrichErr) {
+          console.warn('Style tips enrichment failed (text-only fallback):', enrichErr.message);
+        }
       }
       
       // Calculate estimated cost

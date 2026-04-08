@@ -552,6 +552,11 @@ export default function ResultsPage() {
           <div className="space-y-6">
             {(() => {
               const tips = (sessionData.analysis as any).styleTips;
+              type SuitEntry = string | { text: string; imageUrl?: string | null; purchaseUrl?: string | null };
+              const getText = (s: SuitEntry) => (typeof s === 'string' ? s : s.text);
+              const getImage = (s: SuitEntry) => (typeof s === 'string' ? null : s.imageUrl || null);
+              const getHref = (s: SuitEntry) => (typeof s === 'string' ? null : s.purchaseUrl || null);
+
               const Section = ({
                 title,
                 icon,
@@ -559,9 +564,10 @@ export default function ResultsPage() {
               }: {
                 title: string;
                 icon: string;
-                data: { suits?: string[]; avoid?: string[]; why?: string } | null;
+                data: { suits?: SuitEntry[]; avoid?: string[]; why?: string } | null;
               }) => {
                 if (!data || (!data.suits?.length && !data.avoid?.length)) return null;
+                const hasImages = data.suits?.some((s) => getImage(s));
                 return (
                   <Card className="p-6">
                     <h3 className="text-xl font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -570,34 +576,81 @@ export default function ResultsPage() {
                     {data.why && (
                       <p className="text-sm text-gray-600 italic mb-4">{data.why}</p>
                     )}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {data.suits && data.suits.length > 0 && (
-                        <div>
-                          <p className="text-sm font-semibold text-green-700 mb-2">✓ Works for you</p>
+                    {data.suits && data.suits.length > 0 && (
+                      <div className="mb-5">
+                        <p className="text-sm font-semibold text-green-700 mb-3">✓ Works for you</p>
+                        {hasImages ? (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                            {data.suits.map((s, i) => {
+                              const img = getImage(s);
+                              const href = getHref(s);
+                              const label = getText(s);
+                              const inner = (
+                                <>
+                                  <div className="aspect-square bg-gray-50 flex items-center justify-center overflow-hidden">
+                                    {img ? (
+                                      <img
+                                        src={img}
+                                        alt={label}
+                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                        onError={(e) => {
+                                          (e.target as HTMLImageElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="text-3xl">✨</span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-gray-700 p-2 line-clamp-2 group-hover:text-primary-600">
+                                    {label}
+                                  </p>
+                                </>
+                              );
+                              return href ? (
+                                <a
+                                  key={i}
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="group block rounded-lg overflow-hidden border border-gray-200 hover:border-primary-400 hover:shadow-md transition-all"
+                                >
+                                  {inner}
+                                </a>
+                              ) : (
+                                <div
+                                  key={i}
+                                  className="group block rounded-lg overflow-hidden border border-gray-200"
+                                >
+                                  {inner}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
                           <ul className="space-y-1">
                             {data.suits.map((s, i) => (
                               <li key={i} className="text-sm text-gray-700 flex gap-2">
                                 <span className="text-green-600">•</span>
-                                <span>{s}</span>
+                                <span>{getText(s)}</span>
                               </li>
                             ))}
                           </ul>
-                        </div>
-                      )}
-                      {data.avoid && data.avoid.length > 0 && (
-                        <div>
-                          <p className="text-sm font-semibold text-rose-700 mb-2">✗ Avoid</p>
-                          <ul className="space-y-1">
-                            {data.avoid.map((s, i) => (
-                              <li key={i} className="text-sm text-gray-700 flex gap-2">
-                                <span className="text-rose-600">•</span>
-                                <span>{s}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
+                    {data.avoid && data.avoid.length > 0 && (
+                      <div>
+                        <p className="text-sm font-semibold text-rose-700 mb-2">✗ Avoid</p>
+                        <ul className="space-y-1">
+                          {data.avoid.map((s, i) => (
+                            <li key={i} className="text-sm text-gray-700 flex gap-2">
+                              <span className="text-rose-600">•</span>
+                              <span>{s}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </Card>
                 );
               };
