@@ -680,7 +680,7 @@ export default function ProfilePage() {
                 <button
                   className="w-full py-2 text-red-600 hover:text-red-700 font-medium"
                   onClick={() => {
-                    alert('To request account deletion per CCPA, please contact support@glimmr.com with your registered email address.');
+                    alert('To request account deletion per CCPA, please contact glimmr793@gmail.com with your registered email address.');
                   }}
                 >
                   Request Account Deletion

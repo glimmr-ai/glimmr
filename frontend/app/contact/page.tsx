@@ -21,10 +21,10 @@ export default function ContactPage() {
               Email
             </p>
             <a
-              href="mailto:support@glimmr.com"
+              href="mailto:glimmr793@gmail.com"
               className="text-2xl font-semibold text-primary-700 hover:text-primary-900"
             >
-              support@glimmr.com
+              glimmr793@gmail.com
             </a>
             <p className="text-sm text-gray-500 mt-3">
               We aim to reply within 1&ndash;2 business days.

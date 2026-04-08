@@ -61,8 +61,8 @@ export default function CookiesPage() {
             <h2 className="text-2xl font-semibold text-gray-900 mb-2">Questions?</h2>
             <p>
               Reach out at{' '}
-              <a href="mailto:support@glimmr.com" className="text-primary-700 hover:text-primary-900">
-                support@glimmr.com
+              <a href="mailto:glimmr793@gmail.com" className="text-primary-700 hover:text-primary-900">
+                glimmr793@gmail.com
               </a>
               .
             </p>
