@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import UsageLog from '../models/UsageLog.js';
+import { searchAmazonProducts } from './amazonProducts.js';
 dotenv.config();
 
 // Lazy-loaded clients
@@ -359,17 +360,42 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
       
       let outfits = parseOutfitResponse(response);
       
-      // Add Amazon links to each outfit with age+gender specificity
+      // Add Amazon links to each outfit with age+gender specificity.
+      // We also enrich each item with a product thumbnail via the Amazon
+      // product search so the frontend can render a visual grid instead
+      // of a plain bullet list. If RAPIDAPI_KEY is not set or a lookup
+      // fails, the item still gets a name + search URL (no image).
       const amazonPrefix = getAmazonSearchPrefix(ageGroup, gender);
-      outfits = outfits.map(outfit => ({
-        ...outfit,
-        itemLinks: outfit.items.map(item => ({
-          name: item,
-          amazonUrl: createAmazonSearchUrl(`${amazonPrefix} ${item}`)
-        })),
-        // Create a better search term for "Shop All" based on the outfit's occasion
-        shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`)
-      }));
+      outfits = await Promise.all(
+        outfits.map(async (outfit) => {
+          const enrichedItems = await Promise.all(
+            outfit.items.map(async (item) => {
+              const query = `${amazonPrefix} ${item}`.trim();
+              const searchUrl = createAmazonSearchUrl(query);
+              try {
+                const [top] = await searchAmazonProducts(query, { maxResults: 1 });
+                return {
+                  name: item,
+                  imageUrl: top?.imageUrl || null,
+                  purchaseUrl: top?.purchaseUrl || searchUrl,
+                  searchUrl,
+                };
+              } catch {
+                return { name: item, imageUrl: null, purchaseUrl: searchUrl, searchUrl };
+              }
+            })
+          );
+          return {
+            ...outfit,
+            itemLinks: enrichedItems.map(({ name, purchaseUrl }) => ({
+              name,
+              amazonUrl: purchaseUrl,
+            })),
+            itemDetails: enrichedItems,
+            shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`),
+          };
+        })
+      );
       
       // Log usage
       const responseTime = Date.now() - startTime;

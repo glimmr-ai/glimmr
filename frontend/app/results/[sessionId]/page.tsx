@@ -560,25 +560,58 @@ export default function ResultsPage() {
                       {/* Items with shopping links */}
                       <div className="space-y-3">
                         <div>
-                          <p className="text-sm text-gray-500 mb-2">Items (click to shop):</p>
-                          <ul className="space-y-2">
-                            {outfit.items.map((item, idx) => (
-                              <li key={idx} className="flex items-center gap-2">
-                                <span className="text-primary-500">•</span>
-                                <a 
-                                  href={getOutfitItemLink(item)}
+                          <p className="text-sm text-gray-500 mb-3">Items (click to shop):</p>
+                          {/* Grid of product thumbnails when available, otherwise a bullet list */}
+                          {(outfit as any).itemDetails && (outfit as any).itemDetails.some((d: any) => d.imageUrl) ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                              {(outfit as any).itemDetails.map((item: any, idx: number) => (
+                                <a
+                                  key={idx}
+                                  href={item.purchaseUrl || getOutfitItemLink(item.name)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-gray-700 hover:text-primary-600 hover:underline transition-colors"
+                                  className="group block rounded-lg overflow-hidden border border-gray-200 hover:border-primary-400 hover:shadow-md transition-all"
                                 >
-                                  {item}
+                                  <div className="aspect-square bg-gray-50 flex items-center justify-center">
+                                    {item.imageUrl ? (
+                                      <img
+                                        src={item.imageUrl}
+                                        alt={item.name}
+                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                        onError={(e) => {
+                                          (e.target as HTMLImageElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="text-3xl">🛍️</span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-gray-700 p-2 line-clamp-2 group-hover:text-primary-600">
+                                    {item.name}
+                                  </p>
                                 </a>
-                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                </svg>
-                              </li>
-                            ))}
-                          </ul>
+                              ))}
+                            </div>
+                          ) : (
+                            <ul className="space-y-2">
+                              {outfit.items.map((item, idx) => (
+                                <li key={idx} className="flex items-center gap-2">
+                                  <span className="text-primary-500">•</span>
+                                  <a
+                                    href={getOutfitItemLink(item)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-gray-700 hover:text-primary-600 hover:underline transition-colors"
+                                  >
+                                    {item}
+                                  </a>
+                                  <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                  </svg>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                         
                         {/* Tags */}
@@ -601,7 +634,7 @@ export default function ResultsPage() {
                             className="inline-flex items-center gap-2 bg-gradient-to-r from-primary-600 to-primary-500 text-white px-4 py-2 rounded-lg hover:from-primary-700 hover:to-primary-400 transition-all text-sm font-medium"
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
                             </svg>
                             Shop This Look on Amazon
                           </a>
