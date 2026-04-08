@@ -191,7 +191,7 @@ router.get('/my-designs', authenticate, async (req, res) => {
 
 // POST /api/henna/analyze - Upload photos + options + text, return analysis & generated design
 router.post('/analyze', authenticate, upload.fields([
-  { name: 'photos', maxCount: 3 },
+  { name: 'photos', maxCount: 5 },
   { name: 'bodyPartPhoto', maxCount: 2 },
   { name: 'outfitPhoto', maxCount: 2 }
 ]), compressUploadedImages(1024, 85), async (req, res) => {
