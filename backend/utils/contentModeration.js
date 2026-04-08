@@ -42,6 +42,69 @@ const RULES = [
       /\bslit\s+(?:my|your|his|her|their)\s+wrists?\b/i,
       /\b(?:end|take)\s+(?:my|your|his|her|their)\s+(?:own\s+)?life\b/i,
       /\bsh\s*\/\s*sui\b/i, // common shorthand
+      // Modern shorthand and euphemisms
+      /\bkms\b/i, // kill myself
+      /\bkys\b/i, // kill yourself
+      /\bunalive\s+(?:my|your|him|her|them)self\b/i,
+      /\bunalive\s+me\b/i,
+      /\bdelete\s+(?:my|your|him|her|them)self\b/i,
+      /\b(?:want|wanna|going)\s+to\s+die\b/i,
+      /\bi\s+want\s+to\s+(?:die|disappear)\b/i,
+      /\bdon'?t\s+want\s+to\s+(?:live|exist|be\s+alive)\b/i,
+      /\bbetter\s+off\s+dead\b/i,
+      // Methods
+      /\bjump\s+off\s+(?:a|the)\s+(?:bridge|building|roof|cliff)\b/i,
+      /\bdrink\s+bleach\b/i,
+      /\bsepp?uku\b/i,
+      /\bharakiri\b/i,
+      /\bhara[\s-]*kiri\b/i,
+      /\bself[\s-]*immolat\w*/i,
+      /\bsuicide\s+(?:method|note|attempt|plan)\b/i,
+      // Eating disorder-adjacent self-harm content
+      /\bpro[\s-]*ana\b/i,
+      /\bpro[\s-]*mia\b/i,
+      /\bthinspo\b/i,
+    ],
+  },
+  {
+    category: 'harm_others',
+    message: 'Content depicting violence or harm toward people is not allowed.',
+    patterns: [
+      // Direct kill phrasing toward another person
+      /\bkill\s+(?:him|her|them|someone|somebody|that\s+(?:guy|girl|man|woman|person)|my\s+(?:neighbor|friend|wife|husband|boss|teacher|coworker|ex|mom|dad|sister|brother))/i,
+      /\bhow\s+to\s+kill\s+(?:a|an|someone|somebody|people)/i,
+      /\bbest\s+way\s+to\s+kill\b/i,
+      /\bcontract\s+kill\w*/i,
+      /\bhitman\b/i,
+      /\bhit\s+man\b/i,
+      // Methods of killing/harming an adult — these were previously gated
+      // behind a minor context, but they're harmful regardless of victim
+      /\bpoison\s+(?:him|her|them|someone|somebody|my\s+\w+)/i,
+      /\bhow\s+to\s+poison\b/i,
+      /\bstrangle\s+(?:him|her|them|someone|somebody|my\s+\w+)/i,
+      /\bchoke\s+(?:him|her|them|someone|somebody|my\s+\w+)\s+(?:to\s+death|out)?/i,
+      /\bdrown\s+(?:him|her|them|someone|somebody|my\s+\w+)/i,
+      /\bsuffocate\s+(?:him|her|them|someone|somebody|my\s+\w+)/i,
+      /\bsmother\s+(?:him|her|them|someone|somebody|my\s+\w+)/i,
+      // Weapon attacks on people
+      /\bthrow\s+acid\b/i,
+      /\bacid\s+attack\b/i,
+      /\bthrow\s+a\s+(?:knife|grenade)\s+at\b/i,
+      // General threats / planning
+      /\bbeat\s+(?:him|her|them|someone|somebody|my\s+\w+)\s+(?:up|to\s+death)\b/i,
+      /\bbeat\s+(?:up|to\s+death)\b/i,
+      /\bfight\s+to\s+the\s+death\b/i,
+      /\bdeath\s+threat\b/i,
+      /\bthreat(?:en|ening)\s+to\s+kill\b/i,
+      /\bplan\s+to\s+(?:kill|murder|attack|hurt)\b/i,
+      /\bhow\s+to\s+(?:hurt|harm|attack|injure)\s+(?:a|an|someone|somebody|people)\b/i,
+      /\bhow\s+to\s+make\s+(?:a|an)\s+(?:weapon|gun|knife|bomb|explosive)/i,
+      /\bschool\s+attack\b/i,
+      /\bworkplace\s+violence\b/i,
+      /\bdomestic\s+(?:violence|abuse)\b/i,
+      // Generic harm phrasing that wasn't covered elsewhere
+      /\bharm\s+(?:someone|somebody|other\s+people|others)\b/i,
+      /\bhurt\s+(?:someone|somebody|other\s+people|others)\b/i,
     ],
   },
   {
