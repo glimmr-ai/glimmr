@@ -298,6 +298,7 @@ export default function HennaResultsPage() {
           const d = updatedDesigns[selectedDesign];
           if (updated.title) d.title = updated.title;
           if (updated.description) d.description = updated.description;
+          if (updated.reasoning) d.reasoning = updated.reasoning;
           if (updated.patterns) d.patterns = updated.patterns;
           if (updated.complexity) d.complexity = updated.complexity;
           if (updated.culturalOrigin) d.culturalOrigin = updated.culturalOrigin;
