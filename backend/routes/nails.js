@@ -14,6 +14,7 @@ import { getNailProductRecommendations } from '../services/nailProductRecommenda
 import { searchNailSalons, submitUserSalon } from '../services/salonSearch.js';
 import { compressUploadedImages } from '../utils/imageProcessor.js';
 import { moderateFields, capCustomText, MAX_CUSTOM_TEXT_LENGTH } from '../utils/contentModeration.js';
+import { moderateUploadedFiles } from '../utils/imageModeration.js';
 
 const router = express.Router();
 
@@ -169,9 +170,9 @@ router.get('/my-designs', authenticate, async (req, res) => {
 
 // POST /api/nails/analyze - Upload photos + options + text, return analysis & generated design
 router.post('/analyze', authenticate, upload.fields([
-  { name: 'photos', maxCount: 5 },
-  { name: 'handPhoto', maxCount: 5 },
-  { name: 'outfitPhoto', maxCount: 3 }
+  { name: 'photos', maxCount: 3 },
+  { name: 'handPhoto', maxCount: 2 },
+  { name: 'outfitPhoto', maxCount: 2 }
 ]), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('\n💅 === NAIL DESIGN ANALYSIS REQUEST ===');
@@ -204,6 +205,20 @@ router.post('/analyze', authenticate, upload.fields([
         success: false,
         message: earlyModeration.reason,
         category: earlyModeration.category,
+      });
+    }
+
+    // Image moderation: run Cloud Vision SafeSearch on every uploaded photo
+    // BEFORE we hand it off to the AI pipeline or persist anything. Rejected
+    // uploads are deleted from disk inside moderateUploadedFiles. This is
+    // the boundary where we keep CSAM/explicit/violent imagery out.
+    const imageModeration = await moderateUploadedFiles(req.files);
+    if (!imageModeration.safe) {
+      console.warn(`[User: ${req.userId}] Nail upload blocked (${imageModeration.category})`);
+      return res.status(400).json({
+        success: false,
+        message: imageModeration.reason,
+        category: imageModeration.category,
       });
     }
 
