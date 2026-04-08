@@ -94,7 +94,7 @@ export default function ResultsPage() {
   const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'analysis' | 'outfits' | 'products'>('analysis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'tips' | 'outfits' | 'products'>('analysis');
   const [isGeneratingRecommendations, setIsGeneratingRecommendations] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -328,6 +328,18 @@ export default function ResultsPage() {
           >
             Style Analysis
           </button>
+          {(sessionData.analysis as any)?.styleTips && (
+            <button
+              onClick={() => setActiveTab('tips')}
+              className={`px-6 py-2 rounded-lg font-medium transition-all ${
+                activeTab === 'tips'
+                  ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              Style Tips
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('outfits')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
@@ -520,6 +532,86 @@ export default function ResultsPage() {
                 </Button>
               </Card>
             )}
+          </div>
+        )}
+
+        {/* Style Tips Tab Content */}
+        {activeTab === 'tips' && (sessionData.analysis as any)?.styleTips && (
+          <div className="space-y-6">
+            {(() => {
+              const tips = (sessionData.analysis as any).styleTips;
+              const Section = ({
+                title,
+                icon,
+                data,
+              }: {
+                title: string;
+                icon: string;
+                data: { suits?: string[]; avoid?: string[]; why?: string } | null;
+              }) => {
+                if (!data || (!data.suits?.length && !data.avoid?.length)) return null;
+                return (
+                  <Card className="p-6">
+                    <h3 className="text-xl font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                      <span>{icon}</span> {title}
+                    </h3>
+                    {data.why && (
+                      <p className="text-sm text-gray-600 italic mb-4">{data.why}</p>
+                    )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {data.suits && data.suits.length > 0 && (
+                        <div>
+                          <p className="text-sm font-semibold text-green-700 mb-2">✓ Works for you</p>
+                          <ul className="space-y-1">
+                            {data.suits.map((s, i) => (
+                              <li key={i} className="text-sm text-gray-700 flex gap-2">
+                                <span className="text-green-600">•</span>
+                                <span>{s}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {data.avoid && data.avoid.length > 0 && (
+                        <div>
+                          <p className="text-sm font-semibold text-rose-700 mb-2">✗ Avoid</p>
+                          <ul className="space-y-1">
+                            {data.avoid.map((s, i) => (
+                              <li key={i} className="text-sm text-gray-700 flex gap-2">
+                                <span className="text-rose-600">•</span>
+                                <span>{s}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </Card>
+                );
+              };
+
+              return (
+                <>
+                  <Section title="Hairstyle" icon="✂️" data={tips.hairstyle} />
+                  <Section title="Eyewear" icon="🕶️" data={tips.eyewear} />
+                  <Section title="Jewelry" icon="💎" data={tips.jewelry} />
+                  {tips.makeup && (
+                    <>
+                      <Section title="Lip Colors" icon="💄" data={tips.makeup.lips} />
+                      <Section title="Eye Makeup" icon="👁️" data={tips.makeup.eyes} />
+                      {tips.makeup.complexion && (
+                        <Card className="p-6">
+                          <h3 className="text-xl font-semibold text-gray-900 mb-2 flex items-center gap-2">
+                            <span>✨</span> Complexion
+                          </h3>
+                          <p className="text-sm text-gray-700">{tips.makeup.complexion}</p>
+                        </Card>
+                      )}
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </div>
         )}
 

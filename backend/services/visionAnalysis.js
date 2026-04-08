@@ -170,8 +170,34 @@ Return your response as valid JSON ONLY (no markdown, no explanation, no code bl
   "recommendations": [
     "5 SPECIFIC recommendations based on THIS person's AGE, gender, coloring, body type, and current style"
   ],
+  "styleTips": {
+    "hairstyle": {
+      "suits": ["3-5 specific cuts/styles that flatter THIS person's face shape, hair texture, and features"],
+      "avoid": ["2-4 cuts/styles that would not flatter them, with a brief reason"],
+      "why": "One short sentence explaining the reasoning grounded in what you see (face shape, features, proportions)."
+    },
+    "eyewear": {
+      "suits": ["3-4 frame shapes/styles that flatter this face shape (e.g. 'round wire frames', 'cat-eye acetate', 'rimless aviators')"],
+      "avoid": ["2-3 frame shapes to avoid with brief reasons"]
+    },
+    "jewelry": {
+      "suits": ["3-4 jewelry recommendations tailored to skin tone, face shape, and current style (metal tone, earring length/shape, necklace length, etc.)"],
+      "avoid": ["1-3 jewelry choices that would clash or overwhelm"]
+    },
+    "makeup": {
+      "lips": { "suits": ["2-4 lip color families that complement this skin tone and season"], "avoid": ["1-3 lip colors to avoid with a brief reason e.g. 'baby pink will wash out tan skin'"] },
+      "eyes": { "suits": ["2-4 eye looks/colors that flatter this eye color and undertone"], "avoid": ["1-3 eye looks to avoid"] },
+      "complexion": "1-sentence tip on foundation undertone / bronzer / blush that suits this person"
+    }
+  },
   "confidence": 85
 }
+
+IMPORTANT for styleTips:
+- Only include "makeup" when the person appears to present feminine or non-binary. For masculine-presenting adults, return "makeup": null.
+- For babies / toddlers (ageGroup baby or toddler), return styleTips: null — age-inappropriate.
+- Every "suits" / "avoid" value must be a short concrete phrase, not a paragraph.
+- Ground every tip in what you actually SEE in the photo. Do not give generic advice.
 
 CRITICAL: Return ONLY the JSON object, no other text.`;
 }
@@ -443,8 +469,47 @@ function validateAndNormalizeAnalysis(analysis) {
         'Invest in quality basics that suit your style profile',
         'Accessorize thoughtfully to complete your looks'
       ],
+    styleTips: normalizeStyleTips(analysis.styleTips, normalizedGender),
     confidence: typeof analysis.confidence === 'number' ? analysis.confidence : 75
   };
+}
+
+/**
+ * Pass through styleTips with shape coercion. We intentionally don't
+ * fabricate tips when the model omitted them — better to hide the section
+ * than lie to the user.
+ */
+function normalizeStyleTips(tips, gender) {
+  if (!tips || typeof tips !== 'object') return null;
+
+  const normSuitsAvoid = (obj) => {
+    if (!obj || typeof obj !== 'object') return null;
+    const suits = Array.isArray(obj.suits) ? obj.suits.filter(Boolean).slice(0, 6) : [];
+    const avoid = Array.isArray(obj.avoid) ? obj.avoid.filter(Boolean).slice(0, 6) : [];
+    if (suits.length === 0 && avoid.length === 0) return null;
+    return { suits, avoid, ...(obj.why ? { why: String(obj.why) } : {}) };
+  };
+
+  const out = {
+    hairstyle: normSuitsAvoid(tips.hairstyle),
+    eyewear: normSuitsAvoid(tips.eyewear),
+    jewelry: normSuitsAvoid(tips.jewelry),
+  };
+
+  // Skip makeup for masculine-presenting analyses
+  if (gender !== 'male' && tips.makeup && typeof tips.makeup === 'object') {
+    out.makeup = {
+      lips: normSuitsAvoid(tips.makeup.lips),
+      eyes: normSuitsAvoid(tips.makeup.eyes),
+      ...(tips.makeup.complexion ? { complexion: String(tips.makeup.complexion) } : {}),
+    };
+  } else {
+    out.makeup = null;
+  }
+
+  // If everything is null, return null so the UI can hide the tab
+  if (!out.hairstyle && !out.eyewear && !out.jewelry && !out.makeup) return null;
+  return out;
 }
 
 /**
