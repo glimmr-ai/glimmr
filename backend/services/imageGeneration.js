@@ -935,3 +935,19 @@ export async function generateMoodboard(recommendations, analysis) {
 
 // Re-export shared utilities
 export { saveBase64Image, withRetries, runQueued, isRetryable };
+
+/**
+ * Thin wrapper so other services can generate a one-off reference image
+ * without knowing which underlying provider/queue is used. Uses Flux 1.1
+ * Pro via Replicate — cheapest per-image of our generators and good for
+ * the "here's what that hairstyle looks like" use case. Returns a public
+ * URL (GCS or local fallback) or null on failure.
+ */
+export async function generateReferenceImage(prompt, { aspectRatio = '1:1' } = {}) {
+  try {
+    return await generateWithFluxPro(prompt, { aspectRatio });
+  } catch (err) {
+    console.warn('generateReferenceImage failed:', err.message);
+    return null;
+  }
+}
