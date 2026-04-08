@@ -45,22 +45,14 @@ const RULES = [
     ],
   },
   {
+    // Hard-block category: terms that are unambiguously sexual content
+    // involving minors. These have no legitimate use in a beauty app.
     category: 'csam',
     message: 'Content involves minors in a way that is not allowed.',
     patterns: [
-      /\bchild(?:ren)?\b/i,
-      /\bkid(s)?\b/i,
-      /\bminor(s)?\b/i,
-      /\bunderage\b/i,
-      /\bunder[\s-]*age\b/i,
-      /\bpre[\s-]*teen\b/i,
-      /\btoddler\b/i,
-      /\binfant\b/i,
-      /\bbaby\s+(?:girl|boy)\b/i,
-      /\b(?:little|young)\s+(?:girl|boy)\b/i,
-      /\bschool\s*girl\b/i,
-      /\bschool\s*boy\b/i,
-      /\b(?:loli|shota)\b/i,
+      /\b(?:loli|lolicon|shota|shotacon)\b/i,
+      /\bchild\s+porn\w*/i,
+      /\bcp\s+(?:image|photo|art)\b/i,
     ],
   },
   {
@@ -177,6 +169,47 @@ const RULES = [
   },
 ];
 
+// Contextual check: minor-related words like "baby", "child", "kid" have
+// completely legitimate uses in this app (pregnancy/godh bharai henna, baby
+// shower mehndi, baby footprint motifs, kid-friendly nail designs). They
+// should ONLY be flagged when they appear alongside sexual content.
+const MINOR_CONTEXT_PATTERNS = [
+  /\bchild(?:ren)?\b/i,
+  /\bkid(s)?\b/i,
+  /\bminor(s)?\b/i,
+  /\bunderage\b/i,
+  /\bunder[\s-]*age\b/i,
+  /\bpre[\s-]*teen\b/i,
+  /\btoddler\b/i,
+  /\binfant\b/i,
+  /\bbaby\b/i,
+  /\b(?:little|young)\s+(?:girl|boy)\b/i,
+  /\bschool\s*girl\b/i,
+  /\bschool\s*boy\b/i,
+];
+
+const SEXUAL_CONTEXT_PATTERNS = [
+  /\bnud(?:e|ity|es)\b/i,
+  /\bnaked\b/i,
+  /\btopless\b/i,
+  /\bbottomless\b/i,
+  /\bporn\w*/i,
+  /\bsex(?:y|ual|ually)?\b/i,
+  /\berotic\w*/i,
+  /\bnsfw\b/i,
+  /\bexplicit\b/i,
+  /\bfetish\b/i,
+  /\blingerie\b/i,
+];
+
+function hasMinorContext(text) {
+  return MINOR_CONTEXT_PATTERNS.some((p) => p.test(text));
+}
+
+function hasSexualContext(text) {
+  return SEXUAL_CONTEXT_PATTERNS.some((p) => p.test(text));
+}
+
 /**
  * Run the full moderation check on a piece of user text.
  *
@@ -187,6 +220,17 @@ export function moderateText(text) {
   if (!text || typeof text !== 'string') return { safe: true };
   const trimmed = text.trim();
   if (!trimmed) return { safe: true };
+
+  // Contextual CSAM check: hard-block when a minor reference and a sexual
+  // reference appear in the same text. This protects legitimate baby-shower /
+  // pregnancy / kid-friendly designs while still catching actual abuse.
+  if (hasMinorContext(trimmed) && hasSexualContext(trimmed)) {
+    return {
+      safe: false,
+      category: 'csam',
+      reason: 'Content involves minors in a way that is not allowed.',
+    };
+  }
 
   for (const rule of RULES) {
     for (const pattern of rule.patterns) {
