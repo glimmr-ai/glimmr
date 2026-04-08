@@ -132,7 +132,7 @@ export default function NailResultsPage() {
 
     try {
       // Fetch the image as a blob
-      const response = await fetch(currentDesign.imageUrl);
+      const response = await fetch(`/api/download-image?url=${encodeURIComponent(currentDesign.imageUrl)}`);
       const blob = await response.blob();
 
       // Create a download link

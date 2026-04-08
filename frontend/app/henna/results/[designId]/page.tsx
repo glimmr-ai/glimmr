@@ -254,7 +254,7 @@ export default function HennaResultsPage() {
     }
 
     try {
-      const response = await fetch(currentDesign.imageUrl);
+      const response = await fetch(`/api/download-image?url=${encodeURIComponent(currentDesign.imageUrl)}`);
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
