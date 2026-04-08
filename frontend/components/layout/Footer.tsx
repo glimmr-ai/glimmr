@@ -84,19 +84,14 @@ export default function Footer() {
             <h3 style={{ fontWeight: 'bold', color: '#000', marginBottom: '0.75rem' }}>Company</h3>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <li>
-                <a href="#" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                <Link href="/about" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
                   About Us
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                <Link href="/contact" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
                   Contact
-                </a>
-              </li>
-              <li>
-                <a href="#" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
-                  Careers
-                </a>
+                </Link>
               </li>
             </ul>
           </div>
@@ -106,19 +101,19 @@ export default function Footer() {
             <h3 style={{ fontWeight: 'bold', color: '#000', marginBottom: '0.75rem' }}>Legal</h3>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <li>
-                <a href="#" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                <Link href="/privacy" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
                   Privacy Policy
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                <Link href="/terms" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
                   Terms of Service
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
+                <Link href="/cookies" style={{ fontSize: '0.875rem', color: '#000', fontWeight: 'bold', textDecoration: 'none' }}>
                   Cookie Policy
-                </a>
+                </Link>
               </li>
             </ul>
           </div>
