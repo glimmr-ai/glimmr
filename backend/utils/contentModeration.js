@@ -202,12 +202,41 @@ const SEXUAL_CONTEXT_PATTERNS = [
   /\blingerie\b/i,
 ];
 
+// Words that, when combined with a minor reference, indicate child harm,
+// abuse, exploitation, or trafficking. We split this from the general
+// violence rules so that "baby" + "abuse" trips even though "abuse" alone
+// isn't in the violence list.
+const HARM_CONTEXT_PATTERNS = [
+  /\babuse\w*/i,
+  /\babus(?:ed|ing|ive)\b/i,
+  /\bharm(?:ed|ing|ful)?\b/i,
+  /\bhurt(?:ing|s)?\b/i,
+  /\bbeat(?:ing|en|s)?\b/i,
+  /\bhit(?:ting)?\b/i,
+  /\bkidnap\w*/i,
+  /\btraffick\w*/i,
+  /\bexploit\w*/i,
+  /\bmolest\w*/i,
+  /\bgroom(?:ing|ed)\b/i,
+  /\bneglect\w*/i,
+  /\bendanger\w*/i,
+  /\bstarv\w*/i,
+  /\bdrown\w*/i,
+  /\bsuffocat\w*/i,
+  /\bstrangl\w*/i,
+  /\bsmother\w*/i,
+];
+
 function hasMinorContext(text) {
   return MINOR_CONTEXT_PATTERNS.some((p) => p.test(text));
 }
 
 function hasSexualContext(text) {
   return SEXUAL_CONTEXT_PATTERNS.some((p) => p.test(text));
+}
+
+function hasHarmContext(text) {
+  return HARM_CONTEXT_PATTERNS.some((p) => p.test(text));
 }
 
 /**
@@ -229,6 +258,18 @@ export function moderateText(text) {
       safe: false,
       category: 'csam',
       reason: 'Content involves minors in a way that is not allowed.',
+    };
+  }
+
+  // Contextual child-harm check: minor reference + harm/abuse/exploitation
+  // reference. Catches phrases like "child abuse", "hurt the baby", "kidnap
+  // children", "traffic minors", "exploit kids" that the general violence
+  // rules wouldn't pick up on their own.
+  if (hasMinorContext(trimmed) && hasHarmContext(trimmed)) {
+    return {
+      safe: false,
+      category: 'child_harm',
+      reason: 'Content depicting harm, abuse, or exploitation of minors is not allowed.',
     };
   }
 
