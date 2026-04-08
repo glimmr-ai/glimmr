@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import UsageLog from '../models/UsageLog.js';
 import { searchAmazonProducts } from './amazonProducts.js';
+import { generateReferenceImage } from './imageGeneration.js';
 dotenv.config();
 
 // Lazy-loaded clients
@@ -366,9 +367,18 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
       // of a plain bullet list. If RAPIDAPI_KEY is not set or a lookup
       // fails, the item still gets a name + search URL (no image).
       const amazonPrefix = getAmazonSearchPrefix(ageGroup, gender);
+      const genderWord =
+        gender === 'male' ? 'man' : gender === 'female' ? 'woman' : 'person';
+      const skinTone = analysis.skinTone || '';
+      const hairColor = analysis.features?.hairColor || '';
+
       outfits = await Promise.all(
         outfits.map(async (outfit) => {
-          const enrichedItems = await Promise.all(
+          // In parallel: (1) enrich each item via Amazon, (2) generate a
+          // hero image of the whole outfit via Flux so every card has a
+          // visual even when Amazon returns no thumbnails (or no
+          // RAPIDAPI_KEY is configured).
+          const enrichedItemsPromise = Promise.all(
             outfit.items.map(async (item) => {
               const query = `${amazonPrefix} ${item}`.trim();
               const searchUrl = createAmazonSearchUrl(query);
@@ -385,8 +395,31 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
               }
             })
           );
+
+          const heroPromise = (async () => {
+            if (outfit.imageUrl) return outfit.imageUrl; // trust whatever the model provided
+            const itemsDesc = (outfit.items || []).slice(0, 6).join(', ');
+            const prompt = [
+              `Full-body fashion photograph of a ${ageGroup || 'adult'} ${genderWord}`,
+              skinTone ? `with ${skinTone.toLowerCase()} skin` : '',
+              hairColor ? `and ${hairColor.toLowerCase()} hair` : '',
+              `wearing an outfit: ${itemsDesc}`,
+              outfit.occasion ? `styled for ${outfit.occasion}` : '',
+              'clean studio background, soft natural lighting, editorial fashion photography, photorealistic, magazine quality',
+            ]
+              .filter(Boolean)
+              .join(', ');
+            return generateReferenceImage(prompt, { aspectRatio: '3:4' });
+          })();
+
+          const [enrichedItems, heroImage] = await Promise.all([
+            enrichedItemsPromise,
+            heroPromise,
+          ]);
+
           return {
             ...outfit,
+            imageUrl: heroImage || outfit.imageUrl || null,
             itemLinks: enrichedItems.map(({ name, purchaseUrl }) => ({
               name,
               amazonUrl: purchaseUrl,
