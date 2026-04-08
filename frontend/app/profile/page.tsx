@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import { useProfile } from '@/lib/hooks';
 import { getToken, getAuthHeaders } from '@/lib/api';
@@ -44,13 +44,17 @@ interface StyleSession {
 
 export default function ProfilePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [sessions, setSessions] = useState<StyleSession[]>([]);
   const [nailCount, setNailCount] = useState(0);
   const [hennaCount, setHennaCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>('overview');
+  const initialTab = (searchParams?.get('tab') as 'overview' | 'history' | 'settings') || 'overview';
+  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>(
+    ['overview', 'history', 'settings'].includes(initialTab) ? initialTab : 'overview'
+  );
   const [editName, setEditName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [stylePreferences, setStylePreferences] = useState<string[]>([]);
