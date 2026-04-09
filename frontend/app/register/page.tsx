@@ -250,7 +250,7 @@ export default function RegisterPage() {
 
           <Button
             type="submit"
-            className="w-full py-3 bg-gradient-to-r from-primary-700 to-primary-500 hover:from-primary-800 hover:to-primary-600 border-primary-700 text-white shadow-md"
+            className="w-full py-3 bg-purple-700 hover:bg-purple-800 border-purple-700 hover:border-purple-800 text-white font-bold shadow-md"
             disabled={isLoading}
             isLoading={isLoading}
           >
