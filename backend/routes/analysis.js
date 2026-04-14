@@ -208,6 +208,21 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       }
     }
 
+    // Save clothing preference to user profile if provided.
+    // This is read later by outfit/style-tips generation to tailor prompts.
+    if (req.body.clothingPreference) {
+      try {
+        const prefs = JSON.parse(req.body.clothingPreference);
+        if (Array.isArray(prefs) && prefs.length > 0) {
+          await User.findByIdAndUpdate(req.userId, {
+            $set: { 'profile.preferences.clothingPreference': prefs }
+          });
+        }
+      } catch (parseErr) {
+        console.warn('Could not parse clothingPreference:', parseErr.message);
+      }
+    }
+
     // Upload every photo to GCS so the URLs survive Railway redeploys.
     // We keep the local paths around for the analyzer (which still reads
     // from disk) and delete them at the end of the request.
