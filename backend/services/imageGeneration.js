@@ -971,17 +971,41 @@ export async function generateMoodboard(recommendations, analysis) {
 export { saveBase64Image, withRetries, runQueued, isRetryable };
 
 /**
- * Thin wrapper so other services can generate a one-off reference image
- * without knowing which underlying provider/queue is used. Uses Flux 1.1
- * Pro via Replicate — cheapest per-image of our generators and good for
- * the "here's what that hairstyle looks like" use case. Returns a public
- * URL (GCS or local fallback) or null on failure.
+ * Generate a one-off reference image using the cheapest available provider.
+ *
+ * Priority: Vertex (Gemini 2.5 Flash Image) → Flux 1.1 Pro → DALL-E 3.
+ *
+ * Vertex is ~$0.001/img vs Flux ~$0.03-0.05 vs DALL-E $0.08. At scale
+ * (e.g. 6 outfit heroes × 10K users) the difference is $120 vs $2,400/mo.
+ * Vertex also saves to GCS natively with no download/re-upload hop.
+ *
+ * Returns a public URL or null on total failure.
  */
 export async function generateReferenceImage(prompt, { aspectRatio = '1:1' } = {}) {
+  // --- Try Vertex first (cheapest, fastest, native GCS) ---
   try {
-    return await generateWithFluxPro(prompt, { aspectRatio });
-  } catch (err) {
-    console.warn('generateReferenceImage failed:', err.message);
-    return null;
+    const url = await generateWithNanoBananaPro(prompt);
+    if (url) return url;
+  } catch (vertexErr) {
+    console.warn('generateReferenceImage: Vertex failed, trying Flux:', vertexErr.message);
   }
+
+  // --- Fallback to Flux (reliable, mid-cost) ---
+  try {
+    const url = await generateWithFluxPro(prompt, { aspectRatio });
+    if (url) return url;
+  } catch (fluxErr) {
+    console.warn('generateReferenceImage: Flux failed, trying DALL-E:', fluxErr.message);
+  }
+
+  // --- Last resort: DALL-E 3 (most expensive but most prompt-faithful) ---
+  try {
+    const size = aspectRatio === '1:1' ? '1024x1024' : '1024x1792';
+    const url = await generateWithDalleQueued(prompt, { size, quality: 'standard' });
+    if (url) return url;
+  } catch (dalleErr) {
+    console.warn('generateReferenceImage: all providers failed:', dalleErr.message);
+  }
+
+  return null;
 }
