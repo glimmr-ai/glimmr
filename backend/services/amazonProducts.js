@@ -25,7 +25,8 @@ export async function searchAmazonProducts(searchTerm, options = {}) {
     maxResults = 5,
     minPrice = null,
     maxPrice = null,
-    sortBy = 'RELEVANCE'
+    sortBy = 'RELEVANCE',
+    country = 'US'
   } = options;
 
   // If no API key, return affiliate search links
@@ -41,7 +42,7 @@ export async function searchAmazonProducts(searchTerm, options = {}) {
     const url = new URL('https://real-time-amazon-data.p.rapidapi.com/search');
     url.searchParams.append('query', searchTerm);
     url.searchParams.append('page', '1');
-    url.searchParams.append('country', 'US');
+    url.searchParams.append('country', country);
     url.searchParams.append('sort_by', sortBy);
     url.searchParams.append('category_id', 'aps');
 
@@ -288,10 +289,61 @@ export async function enrichProductsWithAmazon(aiProducts, gender = null, ageGro
   return enrichedProducts;
 }
 
+/**
+ * Generate shopping links for Indian / cultural fashion platforms.
+ * These platforms don't have public APIs, so we construct search URLs
+ * that drop the user into a pre-filtered search page. Each returns
+ * { platform, label, url, icon }.
+ *
+ * Called from the outfit enrichment when the user has a non-Western
+ * clothing preference.
+ */
+export function getIndianShoppingLinks(searchTerm) {
+  const q = encodeURIComponent(searchTerm);
+  const amazonInTag = process.env.AMAZON_IN_AFFILIATE_TAG || process.env.AMAZON_AFFILIATE_TAG || 'glimmr-21';
+  return [
+    { platform: 'amazon_in', label: 'Amazon.in', url: `https://www.amazon.in/s?k=${q}&tag=${amazonInTag}`, icon: '🛒' },
+    { platform: 'myntra', label: 'Myntra', url: `https://www.myntra.com/${q.replace(/%20/g, '-')}`, icon: '👗' },
+    { platform: 'ajio', label: 'Ajio', url: `https://www.ajio.com/search/?text=${q}`, icon: '🛍️' },
+    { platform: 'kalki', label: 'Kalki Fashion', url: `https://www.kalkifashion.com/catalogsearch/result/?q=${q}`, icon: '✨' },
+    { platform: 'fabindia', label: 'FabIndia', url: `https://www.fabindia.com/search?q=${q}`, icon: '🪷' },
+  ];
+}
+
+export function getEtsySearchUrl(searchTerm) {
+  const q = encodeURIComponent(searchTerm);
+  return `https://www.etsy.com/search?q=${q}`;
+}
+
+/**
+ * Build the right set of "Shop this look" links based on the user's
+ * clothing preference. Returns an array of { platform, label, url, icon }.
+ */
+export function getShoppingLinksForPreference(searchTerm, clothingPreference = []) {
+  const links = [];
+  const hasIndian = clothingPreference.some(p => ['indian', 'fusion'].includes(p));
+  const hasAfrican = clothingPreference.includes('african');
+
+  if (hasIndian) {
+    links.push(...getIndianShoppingLinks(searchTerm));
+  }
+  // Etsy is great for ethnic / handmade across cultures
+  if (hasIndian || hasAfrican || clothingPreference.includes('other')) {
+    links.push({ platform: 'etsy', label: 'Etsy', url: getEtsySearchUrl(searchTerm), icon: '🧡' });
+  }
+  // Always include Amazon US/global as fallback
+  links.push({ platform: 'amazon', label: 'Amazon', url: generateAmazonSearchUrl(searchTerm), icon: '🛒' });
+
+  return links;
+}
+
 export default {
   searchAmazonProducts,
   getAmazonProductDetails,
   searchMultipleProducts,
   generateAmazonSearchUrl,
-  enrichProductsWithAmazon
+  enrichProductsWithAmazon,
+  getIndianShoppingLinks,
+  getEtsySearchUrl,
+  getShoppingLinksForPreference,
 };

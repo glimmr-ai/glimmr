@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import UsageLog from '../models/UsageLog.js';
-import { searchAmazonProducts } from './amazonProducts.js';
+import { searchAmazonProducts, getShoppingLinksForPreference } from './amazonProducts.js';
 import { generateReferenceImage } from './imageGeneration.js';
 dotenv.config();
 
@@ -439,6 +439,11 @@ export async function generateAIOutfitRecommendations(analysis, userId = null, {
             heroPromise,
           ]);
 
+          // Build multi-platform shopping links when the user has a
+          // non-Western clothing preference, otherwise just Amazon.
+          const shopSearchTerm = `${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`;
+          const shopLinks = getShoppingLinksForPreference(shopSearchTerm, clothingPreference);
+
           return {
             ...outfit,
             imageUrl: heroImage || outfit.imageUrl || null,
@@ -447,7 +452,8 @@ export async function generateAIOutfitRecommendations(analysis, userId = null, {
               amazonUrl: purchaseUrl,
             })),
             itemDetails: enrichedItems,
-            shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`),
+            shopAllUrl: createAmazonSearchUrl(shopSearchTerm),
+            shopLinks,
           };
         })
       );

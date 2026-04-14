@@ -770,19 +770,39 @@ export default function ResultsPage() {
                           <p className="text-sm text-primary-600 italic">{outfit.styleNotes}</p>
                         )}
                         
-                        {/* Shop All Button */}
+                        {/* Shop Links — multi-platform when user has non-Western preference */}
                         <div className="pt-4 border-t border-gray-100">
-                          <a
-                            href={outfit.shopAllUrl || createAmazonSearchUrl(outfit.items.join(' '))}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 bg-gradient-to-r from-primary-600 to-primary-500 text-white px-4 py-2 rounded-lg hover:from-primary-700 hover:to-primary-400 transition-all text-sm font-medium"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-                            </svg>
-                            Shop This Look on Amazon
-                          </a>
+                          {(outfit as any).shopLinks && (outfit as any).shopLinks.length > 1 ? (
+                            <div>
+                              <p className="text-xs text-gray-500 mb-2 font-medium">Shop this look on:</p>
+                              <div className="flex flex-wrap gap-2">
+                                {(outfit as any).shopLinks.map((link: any, idx: number) => (
+                                  <a
+                                    key={idx}
+                                    href={link.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-gray-100 hover:bg-purple-100 text-gray-800 hover:text-purple-800 border border-gray-200 hover:border-purple-300"
+                                  >
+                                    <span>{link.icon}</span>
+                                    {link.label}
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <a
+                              href={outfit.shopAllUrl || createAmazonSearchUrl(outfit.items.join(' '))}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-2 bg-gradient-to-r from-primary-600 to-primary-500 text-white px-4 py-2 rounded-lg hover:from-primary-700 hover:to-primary-400 transition-all text-sm font-medium"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                              </svg>
+                              Shop This Look on Amazon
+                            </a>
+                          )}
                         </div>
                       </div>
                     </div>
