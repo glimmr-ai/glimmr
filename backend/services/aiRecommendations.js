@@ -709,7 +709,12 @@ Return ONLY valid JSON (no markdown, no code blocks):
       "occasion": "${occasions[0]}",
       "season": "All",
       "colors": ["#hex1", "#hex2"],
-      "styleNotes": "Age-appropriate styling tip"
+      "styleNotes": "Age-appropriate styling tip",
+      "hairdoSuggestion": {
+        "name": "Hairstyle name that complements this outfit",
+        "description": "Why this hairstyle works with this outfit and the person's face shape/hair",
+        "searchQuery": "YouTube search query for this hairstyle tutorial"
+      }
     }
   ]
 }

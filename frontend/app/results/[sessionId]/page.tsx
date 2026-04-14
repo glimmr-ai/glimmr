@@ -769,7 +769,26 @@ export default function ResultsPage() {
                         {outfit.styleNotes && (
                           <p className="text-sm text-primary-600 italic">{outfit.styleNotes}</p>
                         )}
-                        
+
+                        {/* Hairdo Suggestion */}
+                        {(outfit as any).hairdoSuggestion && (
+                          <div className="pt-3 border-t border-gray-100">
+                            <p className="text-xs font-semibold text-gray-500 mb-1">💇 Try this hair with this look</p>
+                            <p className="text-sm font-medium text-gray-900">{(outfit as any).hairdoSuggestion.name}</p>
+                            <p className="text-xs text-gray-600 mb-2">{(outfit as any).hairdoSuggestion.description}</p>
+                            {(outfit as any).hairdoSuggestion.searchQuery && (
+                              <a
+                                href={`https://www.youtube.com/results?search_query=${encodeURIComponent((outfit as any).hairdoSuggestion.searchQuery)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs text-red-600 hover:text-red-800 font-medium"
+                              >
+                                <span>▶</span> Watch tutorial on YouTube
+                              </a>
+                            )}
+                          </div>
+                        )}
+
                         {/* Shop Links — multi-platform when user has non-Western preference */}
                         <div className="pt-4 border-t border-gray-100">
                           {(outfit as any).shopLinks && (outfit as any).shopLinks.length > 1 ? (
