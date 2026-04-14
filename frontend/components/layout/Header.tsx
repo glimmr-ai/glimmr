@@ -50,6 +50,7 @@ export default function Header() {
 
   const navLinks = [
     { href: '/analyze', label: 'Analyze', icon: '✨' },
+    { href: '/hairdo', label: 'Hairdo', icon: '💇' },
     { href: '/nails', label: 'Nails', icon: '💅' },
     { href: '/henna', label: 'Henna', icon: '🎨' },
     { href: '/history', label: 'History', icon: '📚' },
