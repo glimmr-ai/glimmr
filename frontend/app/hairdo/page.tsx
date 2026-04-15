@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { getAuthHeaders } from '@/lib/api';
 import { getApiUrl } from '@/lib/api-config';
@@ -55,6 +55,9 @@ type Suggestion = {
 export default function HairdoPage() {
   const [outfitPhoto, setOutfitPhoto] = useState<File | null>(null);
   const [outfitPreview, setOutfitPreview] = useState<string | null>(null);
+  const [selfie, setSelfie] = useState<File | null>(null);
+  const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
+  const [hasAnalysis, setHasAnalysis] = useState<boolean | null>(null); // null = loading
   const [styles, setStyles] = useState<string[]>([]);
   const [effort, setEffort] = useState('quick');
   const [heatTools, setHeatTools] = useState(false);
@@ -63,6 +66,20 @@ export default function HairdoPage() {
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<{ outfitAnalysis: any; suggestions: Suggestion[] } | null>(null);
 
+  // Check if user has an existing style analysis (for face/hair context)
+  useEffect(() => {
+    (async () => {
+      try {
+        const resp = await axios.get(getApiUrl('analysis/analyze'), { headers: getAuthHeaders() });
+        const sessions = resp.data?.data?.sessions || [];
+        const completed = sessions.find((s: any) => s.status === 'completed' && s.analysis?.features?.faceShape);
+        setHasAnalysis(!!completed);
+      } catch {
+        setHasAnalysis(false);
+      }
+    })();
+  }, []);
+
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -70,6 +87,14 @@ export default function HairdoPage() {
       setOutfitPreview(URL.createObjectURL(file));
       setResults(null);
       setError(null);
+    }
+  };
+
+  const handleSelfieSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelfie(file);
+      setSelfiePreview(URL.createObjectURL(file));
     }
   };
 
@@ -89,6 +114,7 @@ export default function HairdoPage() {
     try {
       const formData = new FormData();
       formData.append('outfitPhoto', outfitPhoto);
+      if (selfie) formData.append('selfie', selfie);
       formData.append(
         'hairPreference',
         JSON.stringify({ styles, effort, heatTools, accessories })
@@ -127,16 +153,46 @@ export default function HairdoPage() {
 
         <Card className="p-6 mb-8">
           {/* Outfit Photo Upload */}
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Your Outfit</h2>
+          <h2 className="text-xl font-bold text-gray-900 mb-4">Your Outfit & You</h2>
           <div className="flex items-start gap-6 mb-6">
-            <label className="flex-shrink-0 w-40 h-40 rounded-xl border-2 border-dashed border-gray-300 hover:border-purple-400 flex items-center justify-center cursor-pointer overflow-hidden transition-colors">
-              {outfitPreview ? (
-                <img src={outfitPreview} alt="Outfit" className="w-full h-full object-cover" />
+            {/* Outfit photo */}
+            <div className="flex-shrink-0">
+              <p className="text-xs font-semibold text-gray-600 mb-1 text-center">Outfit photo *</p>
+              <label className="w-36 h-36 rounded-xl border-2 border-dashed border-gray-300 hover:border-purple-400 flex items-center justify-center cursor-pointer overflow-hidden transition-colors">
+                {outfitPreview ? (
+                  <img src={outfitPreview} alt="Outfit" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-gray-400 text-center text-xs px-2">Click to upload outfit</span>
+                )}
+                <input type="file" accept="image/*" className="hidden" onChange={handlePhotoSelect} />
+              </label>
+            </div>
+
+            {/* Selfie — shown when no existing style analysis, optional otherwise */}
+            <div className="flex-shrink-0">
+              <p className="text-xs font-semibold text-gray-600 mb-1 text-center">
+                Your selfie {hasAnalysis ? '(optional)' : '*'}
+              </p>
+              {hasAnalysis && !selfiePreview ? (
+                <div className="w-36 h-36 rounded-xl border-2 border-green-200 bg-green-50 flex flex-col items-center justify-center text-center px-2">
+                  <span className="text-green-600 text-lg mb-1">✓</span>
+                  <span className="text-green-700 text-[11px] font-medium">Using your style profile</span>
+                  <label className="text-[10px] text-purple-600 hover:underline cursor-pointer mt-1">
+                    Upload new instead
+                    <input type="file" accept="image/*" className="hidden" onChange={handleSelfieSelect} />
+                  </label>
+                </div>
               ) : (
-                <span className="text-gray-400 text-center text-sm px-2">Click to upload outfit photo</span>
+                <label className="w-36 h-36 rounded-xl border-2 border-dashed border-gray-300 hover:border-purple-400 flex items-center justify-center cursor-pointer overflow-hidden transition-colors">
+                  {selfiePreview ? (
+                    <img src={selfiePreview} alt="Selfie" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-gray-400 text-center text-xs px-2">Upload a selfie so we can see your face shape & hair</span>
+                  )}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleSelfieSelect} />
+                </label>
               )}
-              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoSelect} />
-            </label>
+            </div>
             <div className="flex-1 space-y-4">
               {/* Style Preference */}
               <div>

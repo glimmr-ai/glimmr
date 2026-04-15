@@ -59,19 +59,51 @@ const authenticate = async (req, res, next) => {
 router.post(
   '/suggest',
   authenticate,
-  upload.single('outfitPhoto'),
+  upload.fields([
+    { name: 'outfitPhoto', maxCount: 1 },
+    { name: 'selfie', maxCount: 1 },
+  ]),
   compressUploadedImages(1024, 85),
   async (req, res) => {
+    // Helper to clean up all temp files
+    const cleanupFiles = () => {
+      const allFiles = [
+        ...(req.files?.outfitPhoto || []),
+        ...(req.files?.selfie || []),
+      ];
+      for (const f of allFiles) {
+        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+      }
+    };
+
     try {
-      if (!req.file) {
+      const outfitFile = req.files?.outfitPhoto?.[0];
+      const selfieFile = req.files?.selfie?.[0];
+
+      if (!outfitFile) {
+        cleanupFiles();
         return res.status(400).json({ success: false, message: 'Please upload an outfit photo.' });
       }
 
-      // Moderate the uploaded photo
-      const mod = await moderateImageFile(req.file.path);
-      if (!mod.safe) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-        return res.status(400).json({ success: false, message: mod.reason });
+      // Moderate uploaded photos
+      for (const file of [outfitFile, selfieFile].filter(Boolean)) {
+        const mod = await moderateImageFile(file.path);
+        if (!mod.safe) {
+          cleanupFiles();
+          return res.status(400).json({ success: false, message: mod.reason });
+        }
+      }
+
+      // If a selfie was uploaded, check it has a face
+      if (selfieFile) {
+        const faceCheck = await detectFacesInImage(selfieFile.path);
+        if (!faceCheck.hasFace) {
+          cleanupFiles();
+          return res.status(400).json({
+            success: false,
+            message: "We couldn't find a face in your selfie. Please upload a clear photo of yourself.",
+          });
+        }
       }
 
       // Parse preferences from body
@@ -89,18 +121,69 @@ router.post(
       const StyleSession = (await import('../models/StyleSession.js')).default;
       const latestSession = await StyleSession.findOne({ userId: req.userId, status: 'completed' })
         .sort({ createdAt: -1 });
-      const analysis = latestSession?.analysis || {};
+      let analysis = latestSession?.analysis || {};
+
+      // If no style analysis AND a selfie was provided, do a quick
+      // Gemini analysis of the selfie to extract face/hair features.
+      // This lets users go straight to hairdo without running a full
+      // style analysis first.
+      if ((!analysis.features?.faceShape || analysis.features.faceShape === 'unknown') && selfieFile) {
+        try {
+          const selfieBuffer = fs.readFileSync(selfieFile.path);
+          const selfieBase64 = selfieBuffer.toString('base64');
+          const selfieMime = selfieFile.mimetype || 'image/jpeg';
+
+          const { GoogleGenAI } = await import('@google/genai');
+          const quickClient = new GoogleGenAI({
+            vertexai: true,
+            project: process.env.GOOGLE_CLOUD_PROJECT_ID,
+            location: 'us-central1',
+          });
+          const quickResp = await quickClient.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: [{
+              role: 'user',
+              parts: [
+                { inlineData: { data: selfieBase64, mimeType: selfieMime } },
+                { text: 'Look at this person. Return ONLY JSON: { "gender": "male/female/non-binary", "faceShape": "Oval/Round/Square/Heart/Oblong/Diamond", "hairColor": "actual color", "hairTexture": "straight/wavy/curly/coily", "hairLength": "short/medium/long", "skinTone": "Fair/Light/Medium/Tan/Deep" }' },
+              ],
+            }],
+          });
+          const quickText = quickResp?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
+          const jsonMatch = quickText.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const selfieAnalysis = JSON.parse(jsonMatch[0]);
+            analysis = {
+              ...analysis,
+              gender: selfieAnalysis.gender || analysis.gender,
+              skinTone: selfieAnalysis.skinTone || analysis.skinTone,
+              features: {
+                ...analysis.features,
+                faceShape: selfieAnalysis.faceShape || analysis.features?.faceShape,
+                hairColor: selfieAnalysis.hairColor || analysis.features?.hairColor,
+                hairTexture: selfieAnalysis.hairTexture,
+                hairLength: selfieAnalysis.hairLength,
+              },
+            };
+            console.log('Quick selfie analysis for hairdo:', JSON.stringify(analysis.features));
+          }
+        } catch (selfieErr) {
+          console.warn('Quick selfie analysis failed (continuing with defaults):', selfieErr.message);
+        }
+      }
 
       const faceShape = analysis.features?.faceShape || 'unknown';
       const hairColor = analysis.features?.hairColor || 'unknown';
+      const hairTexture = analysis.features?.hairTexture || '';
+      const hairLength = analysis.features?.hairLength || '';
       const skinTone = analysis.skinTone || 'medium';
       const gender = analysis.gender || 'not-specified';
       const genderWord = gender === 'male' ? 'man' : gender === 'female' ? 'woman' : 'person';
 
       // Read the outfit photo as base64 for Gemini
-      const imageBuffer = fs.readFileSync(req.file.path);
+      const imageBuffer = fs.readFileSync(outfitFile.path);
       const base64Image = imageBuffer.toString('base64');
-      const mimeType = req.file.mimetype || 'image/jpeg';
+      const mimeType = outfitFile.mimetype || 'image/jpeg';
 
       // Call Gemini to analyze outfit + suggest hairstyles
       const { GoogleGenAI } = await import('@google/genai');
@@ -124,6 +207,8 @@ router.post(
 CONTEXT ABOUT THE PERSON:
 - Face shape: ${faceShape}
 - Hair color: ${hairColor}
+- Hair texture: ${hairTexture || 'unknown'}
+- Hair length: ${hairLength || 'unknown'}
 - Skin tone: ${skinTone}
 - Gender: ${genderWord}
 ${styleHint}
@@ -217,8 +302,8 @@ Return ONLY valid JSON (no markdown):
         })
       );
 
-      // Clean up temp file
-      try { fs.unlinkSync(req.file.path); } catch {}
+      // Clean up temp files
+      cleanupFiles();
 
       res.json({
         success: true,
@@ -230,9 +315,7 @@ Return ONLY valid JSON (no markdown):
     } catch (error) {
       console.error(`[User: ${req.userId}] Hairdo suggestion error:`, error);
       // Clean up temp file on error
-      if (req.file?.path) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-      }
+      cleanupFiles();
       res.status(500).json({
         success: false,
         message: 'Failed to generate hairstyle suggestions: ' + error.message,
