@@ -322,7 +322,7 @@ export default function HennaPage() {
         <form onSubmit={handleSubmit} className="space-y-8">
 
           {/* Inspiration Photos */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Inspiration Photos <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
@@ -342,7 +342,7 @@ export default function HennaPage() {
           </div>
 
           {/* Body Part Photo */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Photo of Body Part <span className="text-sm font-semibold text-gray-600">(optional, recommended)</span>
             </h2>
@@ -364,7 +364,7 @@ export default function HennaPage() {
           </div>
 
           {/* Outfit Photo */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Upload Your Outfit Photo <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
@@ -386,7 +386,7 @@ export default function HennaPage() {
           </div>
 
           {/* Body Part Selection */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Where do you want henna? <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
@@ -486,7 +486,7 @@ export default function HennaPage() {
           </div>
 
           {/* Design Style */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Design Style <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
@@ -510,7 +510,7 @@ export default function HennaPage() {
           </div>
 
           {/* Occasion */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">Occasion</h2>
             <select
               value={occasion}
@@ -526,7 +526,7 @@ export default function HennaPage() {
           </div>
 
           {/* Complexity Level */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">Complexity Level</h2>
             <div className="space-y-3">
               {complexityLevels.map(level => (
@@ -550,7 +550,7 @@ export default function HennaPage() {
           </div>
 
           {/* Pattern Preferences */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Pattern Preferences <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
@@ -574,7 +574,7 @@ export default function HennaPage() {
           </div>
 
           {/* Coverage */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">Coverage</h2>
             <p className="text-sm text-gray-600 mb-4">
               Choose how much area you want covered with henna
@@ -616,7 +616,7 @@ export default function HennaPage() {
           </div>
 
           {/* Location - OPTIONAL */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Find Nearby Henna Artists <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
@@ -647,7 +647,7 @@ export default function HennaPage() {
           </div>
 
           {/* Text Description */}
-          <div className="bg-white border border-pink-100 rounded-3xl p-6 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Describe What You Want <span className="text-red-500">*</span>
             </h2>

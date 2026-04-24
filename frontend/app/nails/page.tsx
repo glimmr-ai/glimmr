@@ -265,7 +265,7 @@ export default function NailsPage() {
             </p>
           </div>
 
-          <div className="bg-white border border-pink-100 rounded-3xl p-8 mb-8 shadow-xl">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-8 mb-8 shadow-lg">
           {/* Text Description - REQUIRED */}
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
