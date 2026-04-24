@@ -58,6 +58,8 @@ export default function HairdoPage() {
   const [selfie, setSelfie] = useState<File | null>(null);
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
   const [hasAnalysis, setHasAnalysis] = useState<boolean | null>(null); // null = loading
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [styles, setStyles] = useState<string[]>([]);
   const [effort, setEffort] = useState('quick');
   const [heatTools, setHeatTools] = useState(false);
@@ -71,9 +73,16 @@ export default function HairdoPage() {
     (async () => {
       try {
         const resp = await axios.get(getApiUrl('analysis/analyze'), { headers: getAuthHeaders() });
-        const sessions = resp.data?.data?.sessions || [];
-        const completed = sessions.find((s: any) => s.status === 'completed' && s.analysis?.features?.faceShape);
-        setHasAnalysis(!!completed);
+        const allSessions = resp.data?.data?.sessions || [];
+        const completedSessions = allSessions.filter(
+          (s: any) => s.status === 'completed' && s.analysis?.features?.faceShape
+        );
+        setSessions(completedSessions);
+        setHasAnalysis(completedSessions.length > 0);
+        // Default to the most recent
+        if (completedSessions.length > 0) {
+          setSelectedSessionId(completedSessions[0]._id || completedSessions[0].id);
+        }
       } catch {
         setHasAnalysis(false);
       }
@@ -115,6 +124,11 @@ export default function HairdoPage() {
       const formData = new FormData();
       formData.append('outfitPhoto', outfitPhoto);
       if (selfie) formData.append('selfie', selfie);
+      // Only pass sessionId if user is relying on an existing analysis
+      // (i.e. they didn't upload a fresh selfie to override)
+      if (!selfie && selectedSessionId) {
+        formData.append('sessionId', selectedSessionId);
+      }
       formData.append(
         'hairPreference',
         JSON.stringify({ styles, effort, heatTools, accessories })
@@ -168,27 +182,77 @@ export default function HairdoPage() {
               </label>
             </div>
 
-            {/* Selfie — shown when no existing style analysis, optional otherwise */}
-            <div className="flex-shrink-0">
-              <p className="text-xs font-semibold text-gray-600 mb-1 text-center">
-                Your selfie {hasAnalysis ? '(optional)' : '*'}
+            {/* Who is this for? — pick from prior analyses OR upload a fresh selfie */}
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-gray-600 mb-1">
+                Who is this hairdo for? {hasAnalysis ? '' : '(upload a selfie)'}
               </p>
-              {hasAnalysis && !selfiePreview ? (
-                <div className="w-36 h-36 rounded-xl border-2 border-green-200 bg-green-50 flex flex-col items-center justify-center text-center px-2">
-                  <span className="text-green-600 text-lg mb-1">✓</span>
-                  <span className="text-green-700 text-[11px] font-medium">Using your style profile</span>
-                  <label className="text-[10px] text-purple-600 hover:underline cursor-pointer mt-1">
-                    Upload new instead
-                    <input type="file" accept="image/*" className="hidden" onChange={handleSelfieSelect} />
-                  </label>
+              {selfiePreview ? (
+                <div className="flex items-center gap-3">
+                  <img src={selfiePreview} alt="Selfie" className="w-24 h-24 rounded-xl object-cover border-2 border-purple-300" />
+                  <div>
+                    <p className="text-sm text-purple-700 font-medium">Using this selfie</p>
+                    <label className="text-xs text-gray-500 hover:text-purple-600 cursor-pointer">
+                      Change
+                      <input type="file" accept="image/*" className="hidden" onChange={handleSelfieSelect} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => { setSelfie(null); setSelfiePreview(null); }}
+                      className="block text-xs text-gray-500 hover:text-red-600 mt-1"
+                    >
+                      Clear
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                <label className="w-36 h-36 rounded-xl border-2 border-dashed border-gray-300 hover:border-purple-400 flex items-center justify-center cursor-pointer overflow-hidden transition-colors">
-                  {selfiePreview ? (
-                    <img src={selfiePreview} alt="Selfie" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-gray-400 text-center text-xs px-2">Upload a selfie so we can see your face shape & hair</span>
+              ) : hasAnalysis && sessions.length > 0 ? (
+                <>
+                  {sessions.length > 1 && (
+                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 mb-2">
+                      You have {sessions.length} analyses. Pick the one for whoever this hairdo is for.
+                    </p>
                   )}
+                  <div className="flex gap-2 flex-wrap">
+                    {sessions.slice(0, 6).map((s) => {
+                      const id = s._id || s.id;
+                      const thumb = s.photos?.[0];
+                      const isSelected = id === selectedSessionId;
+                      const dateLabel = s.createdAt
+                        ? new Date(s.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                        : '';
+                      return (
+                        <button
+                          type="button"
+                          key={id}
+                          onClick={() => setSelectedSessionId(id)}
+                          className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${
+                            isSelected ? 'border-purple-500 ring-2 ring-purple-200' : 'border-gray-200 hover:border-gray-400'
+                          }`}
+                          title={`${dateLabel} · ${s.analysis?.gender || ''}`}
+                        >
+                          {thumb ? (
+                            <img src={thumb} alt="Analysis" className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full bg-gray-100 flex items-center justify-center text-[10px] text-gray-400">
+                              {dateLabel}
+                            </div>
+                          )}
+                          {isSelected && (
+                            <div className="absolute top-0 right-0 bg-purple-500 text-white text-[10px] px-1 rounded-bl">✓</div>
+                          )}
+                        </button>
+                      );
+                    })}
+                    <label className="w-20 h-20 rounded-xl border-2 border-dashed border-gray-300 hover:border-purple-400 flex flex-col items-center justify-center cursor-pointer text-[10px] text-gray-500 text-center px-1">
+                      <span className="text-lg">+</span>
+                      <span>Upload new</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleSelfieSelect} />
+                    </label>
+                  </div>
+                </>
+              ) : (
+                <label className="inline-block w-36 h-36 rounded-xl border-2 border-dashed border-gray-300 hover:border-purple-400 flex items-center justify-center cursor-pointer overflow-hidden transition-colors">
+                  <span className="text-gray-400 text-center text-xs px-2">Upload a selfie so we can see your face shape & hair</span>
                   <input type="file" accept="image/*" className="hidden" onChange={handleSelfieSelect} />
                 </label>
               )}

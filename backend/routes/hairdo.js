@@ -117,11 +117,25 @@ router.post(
       const user = await User.findById(req.userId);
       const clothingPref = user?.profile?.preferences?.clothingPreference || [];
 
-      // Find the user's most recent style session for face/hair data
+      // Load the style session to use for face/hair context.
+      // If the client passes sessionId (they picked a specific analysis, e.g.
+      // "the one of me" vs "the one I did for my friend"), honor that.
+      // Otherwise fall back to most recent completed session.
       const StyleSession = (await import('../models/StyleSession.js')).default;
-      const latestSession = await StyleSession.findOne({ userId: req.userId, status: 'completed' })
-        .sort({ createdAt: -1 });
-      let analysis = latestSession?.analysis || {};
+      const requestedSessionId = req.body.sessionId;
+      let pickedSession = null;
+      if (requestedSessionId) {
+        pickedSession = await StyleSession.findOne({
+          _id: requestedSessionId,
+          userId: req.userId,
+          status: 'completed',
+        });
+      }
+      if (!pickedSession) {
+        pickedSession = await StyleSession.findOne({ userId: req.userId, status: 'completed' })
+          .sort({ createdAt: -1 });
+      }
+      let analysis = pickedSession?.analysis || {};
 
       // If no style analysis AND a selfie was provided, do a quick
       // Gemini analysis of the selfie to extract face/hair features.
