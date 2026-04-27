@@ -1,6 +1,7 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
+import User from '../models/User.js';
 import { generateAIOutfitRecommendations, generateAIProductRecommendations, determineAgeGroup } from '../services/aiRecommendations.js';
 import { enrichProductsWithAmazon, generateAmazonSearchUrl } from '../services/amazonProducts.js';
 
@@ -51,11 +52,16 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
       });
     }
 
+    // Fetch user's clothing preference to inject into prompts.
+    // No preference = Western default (existing behavior unchanged).
+    const user = await User.findById(req.userId);
+    const clothingPref = user?.profile?.preferences?.clothingPreference || [];
+
     // Generate AI-powered outfit recommendations
-    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId);
+    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref });
 
     // Generate AI-powered product recommendations
-    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId);
+    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref });
 
     // Enrich products with Amazon data (prices, images, links)
     let products;

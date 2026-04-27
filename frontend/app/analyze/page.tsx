@@ -16,19 +16,24 @@ export default function AnalyzePage() {
   const [error, setError] = useState<string | null>(null);
   const [uploadedPhotos, setUploadedPhotos] = useState<File[]>([]);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [clothingPreference, setClothingPreference] = useState<string[]>([]);
 
   useEffect(() => {
-    // Check authentication on mount
     const token = getToken();
-    console.log('🔑 Token exists:', !!token);
-    console.log('🔑 Token value:', token?.substring(0, 20) + '...');
-
     if (!token) {
-      console.log('❌ No token found, redirecting to login');
       router.push('/login');
-    } else {
-      setIsCheckingAuth(false);
+      return;
     }
+    setIsCheckingAuth(false);
+
+    // Load saved clothing preference from user profile
+    (async () => {
+      try {
+        const resp = await axios.get(getApiUrl('auth/me'), { headers: getAuthHeaders() });
+        const prefs = resp.data?.data?.user?.profile?.preferences?.clothingPreference;
+        if (Array.isArray(prefs) && prefs.length > 0) setClothingPreference(prefs);
+      } catch {}
+    })();
   }, [router]);
 
   const handlePhotosSelected = (photos: File[]) => {
@@ -52,6 +57,11 @@ export default function AnalyzePage() {
       uploadedPhotos.forEach((photo) => {
         formData.append('photos', photo);
       });
+      // Send clothing preference so the backend can store it and use it
+      // for outfit/style-tip prompt injection.
+      if (clothingPreference.length > 0) {
+        formData.append('clothingPreference', JSON.stringify(clothingPreference));
+      }
 
       // Get token for authentication
       const token = getToken();
@@ -180,6 +190,48 @@ export default function AnalyzePage() {
               </div>
             </div>
           )}
+
+          {/* Clothing Preference Pills */}
+          <div className="mt-8">
+            <h3 className="text-lg font-bold text-black mb-2">
+              What styles do you usually wear? <span className="text-sm font-normal text-gray-600">(optional)</span>
+            </h3>
+            <p className="text-sm text-gray-700 mb-3">
+              This helps us tailor outfit suggestions and shopping links to your taste.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: 'western', label: '👗 Western' },
+                { value: 'indian', label: '🪷 Indian' },
+                { value: 'fusion', label: '✨ Fusion' },
+                { value: 'korean', label: '🇰🇷 K-Fashion' },
+                { value: 'modest', label: '🧕 Modest' },
+                { value: 'streetwear', label: '🔥 Streetwear' },
+                { value: 'african', label: '🌍 African' },
+              ].map(({ value, label }) => {
+                const selected = clothingPreference.includes(value);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={isAnalyzing}
+                    onClick={() => {
+                      setClothingPreference((prev) =>
+                        selected ? prev.filter((v) => v !== value) : [...prev, value]
+                      );
+                    }}
+                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${
+                      selected
+                        ? 'bg-purple-700 text-white border-purple-700 shadow-md'
+                        : 'bg-white/60 text-gray-800 border-gray-300 hover:border-purple-400 hover:bg-purple-50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {isAnalyzing && (
             <div className="mt-6 bg-white/10 backdrop-blur-lg border border-white/30 rounded-2xl p-6">
