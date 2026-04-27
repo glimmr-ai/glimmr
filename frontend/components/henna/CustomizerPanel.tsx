@@ -5,10 +5,15 @@ import { useState } from 'react';
 // ── Zone definitions by body part ──
 const ZONES_BY_BODY_PART: Record<string, { id: string; label: string; desc: string }[]> = {
   hands: [
-    { id: 'fingertips', label: 'Fingertips', desc: 'Tips of each finger' },
-    { id: 'fingers', label: 'Fingers', desc: 'Along each finger segment' },
-    { id: 'palm_center', label: 'Palm Center', desc: 'Central motif area' },
-    { id: 'palm_fill', label: 'Palm Fill', desc: 'Surrounding fill patterns' },
+    { id: 'fingertip_dip', label: 'Fingertip Dip', desc: 'Solid dark dip — full top phalanx to first knuckle' },
+    { id: 'finger_middle', label: 'Finger Middle Segment', desc: 'Middle phalanx — detail band' },
+    { id: 'finger_base', label: 'Finger Base Segment', desc: 'Base phalanx down to knuckle line' },
+    { id: 'thumb', label: 'Thumb', desc: 'Thumb dip + detail column' },
+    { id: 'knuckle_line', label: 'Knuckle Line', desc: 'Border where fingers meet hand' },
+    { id: 'palm_center', label: 'Palm Center Motif', desc: 'Main motif — e.g. peacock, mandala, lotus' },
+    { id: 'palm_fill', label: 'Palm Fill', desc: 'Radiating florals/paisleys around the motif' },
+    { id: 'back_center', label: 'Back of Hand — Center', desc: 'Main motif on dorsal side' },
+    { id: 'back_fill', label: 'Back of Hand — Fill', desc: 'Surrounding fill on dorsal side' },
     { id: 'wrist', label: 'Wrist', desc: 'Wrist band/cuff area' },
   ],
   arms: [
@@ -298,11 +303,13 @@ export default function CustomizerPanel({ onCustomize, isGenerating, bodyPart, c
           <label className="block text-sm font-semibold text-gray-800 mb-2">Custom Instructions</label>
           <textarea
             value={customText}
-            onChange={(e) => setCustomText(e.target.value)}
+            onChange={(e) => setCustomText(e.target.value.slice(0, 500))}
             placeholder="e.g. Make the center mandala larger, add more peacock motifs on the fingers, keep wrist band minimal..."
             className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-300 focus:border-orange-300 resize-none"
             rows={3}
+            maxLength={500}
           />
+          <p className="text-xs text-gray-400 mt-1 text-right">{customText.length}/500</p>
         </div>
 
         {/* ── Apply Button ── */}

@@ -13,6 +13,8 @@ import { editImageWithGemini } from '../services/imageGeneration.js';
 import { getNailProductRecommendations } from '../services/nailProductRecommendations.js';
 import { searchNailSalons, submitUserSalon } from '../services/salonSearch.js';
 import { compressUploadedImages } from '../utils/imageProcessor.js';
+import { moderateFields, capCustomText, MAX_CUSTOM_TEXT_LENGTH } from '../utils/contentModeration.js';
+import { moderateUploadedFiles } from '../utils/imageModeration.js';
 
 const router = express.Router();
 
@@ -170,7 +172,7 @@ router.get('/my-designs', authenticate, async (req, res) => {
 router.post('/analyze', authenticate, upload.fields([
   { name: 'photos', maxCount: 5 },
   { name: 'handPhoto', maxCount: 5 },
-  { name: 'outfitPhoto', maxCount: 3 }
+  { name: 'outfitPhoto', maxCount: 5 }
 ]), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('\n💅 === NAIL DESIGN ANALYSIS REQUEST ===');
@@ -189,6 +191,34 @@ router.post('/analyze', authenticate, upload.fields([
       return res.status(400).json({
         success: false,
         message: 'Text description is required'
+      });
+    }
+
+    // Cap and run our expanded moderation on the user-supplied text BEFORE
+    // we spend time/money on AI analysis. The vision analysis pipeline still
+    // runs its own check (defense in depth).
+    const cappedTextDescription = capCustomText(textDescription, 2000);
+    const earlyModeration = moderateFields([cappedTextDescription]);
+    if (!earlyModeration.safe) {
+      console.warn(`[User: ${req.userId}] Nail create blocked (${earlyModeration.category})`);
+      return res.status(400).json({
+        success: false,
+        message: earlyModeration.reason,
+        category: earlyModeration.category,
+      });
+    }
+
+    // Image moderation: run Cloud Vision SafeSearch on every uploaded photo
+    // BEFORE we hand it off to the AI pipeline or persist anything. Rejected
+    // uploads are deleted from disk inside moderateUploadedFiles. This is
+    // the boundary where we keep CSAM/explicit/violent imagery out.
+    const imageModeration = await moderateUploadedFiles(req.files);
+    if (!imageModeration.safe) {
+      console.warn(`[User: ${req.userId}] Nail upload blocked (${imageModeration.category})`);
+      return res.status(400).json({
+        success: false,
+        message: imageModeration.reason,
+        category: imageModeration.category,
       });
     }
 
@@ -504,6 +534,19 @@ router.post('/design/:designId/regenerate', authenticate, async (req, res) => {
       skinAnalysis: nailDesign.analysis?.skinAnalysis || null
     });
 
+    // Save current version to edit history before overwriting
+    if (designOption.imageUrl) {
+      if (!nailDesign.suggestedDesigns[designIndex].editHistory) {
+        nailDesign.suggestedDesigns[designIndex].editHistory = [];
+      }
+      nailDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'regenerate',
+        createdAt: new Date(),
+      });
+    }
+
     // Update the design
     nailDesign.suggestedDesigns[designIndex].imageUrl = result.imageUrl;
     await nailDesign.save();
@@ -552,6 +595,27 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Design has no image to edit' });
     }
 
+    // Cap and moderate user-supplied free text and zone values before they
+    // reach the image editor. The provider safety filters are still the main
+    // backstop, but this is the first line of defense.
+    if (customization && typeof customization === 'object') {
+      customization.customText = capCustomText(customization.customText, MAX_CUSTOM_TEXT_LENGTH);
+    }
+    const moderationFields = [
+      customization?.customText,
+      ...(Array.isArray(customization?.styles) ? customization.styles : []),
+      ...Object.values(customization?.zones || {}).flat().filter(v => typeof v === 'string'),
+    ];
+    const moderation = moderateFields(moderationFields);
+    if (!moderation.safe) {
+      console.warn(`[User: ${req.userId}] Nail customize blocked (${moderation.category}): "${(customization?.customText || '').substring(0, 100)}"`);
+      return res.status(400).json({
+        success: false,
+        message: moderation.reason,
+        category: moderation.category,
+      });
+    }
+
     const editPrompt = buildNailEditPrompt(designOption, customization);
     console.log(`   Edit prompt (first 200 chars): "${editPrompt.substring(0, 200)}..."`);
 
@@ -576,9 +640,24 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
     nailDesign.suggestedDesigns[designIndex].imageUrl = newImageUrl;
     nailDesign.suggestedDesigns[designIndex].provider = 'vertex';
 
-    // Update metadata based on customization
+    // Update metadata based on customization (heuristic baseline)
     const updatedMeta = buildNailMetadataUpdate(designOption, customization);
     Object.assign(nailDesign.suggestedDesigns[designIndex], updatedMeta);
+
+    // Then ask Gemini to rewrite title + description so they match the new image.
+    // The heuristic just appends "Customized with: ..." which leaves stale copy
+    // (e.g. "Little Ladybugs" with a unicorn image). Best-effort — fall back silently.
+    try {
+      const regenerated = await regenerateNailTitleAndDescription(
+        nailDesign.suggestedDesigns[designIndex],
+        customization
+      );
+      if (regenerated?.title) nailDesign.suggestedDesigns[designIndex].title = regenerated.title;
+      if (regenerated?.description) nailDesign.suggestedDesigns[designIndex].description = regenerated.description;
+      if (regenerated?.reasoning) nailDesign.suggestedDesigns[designIndex].reasoning = regenerated.reasoning;
+    } catch (e) {
+      console.warn('   ⚠️ Title/description regeneration failed, keeping heuristic copy:', e.message);
+    }
 
     await nailDesign.save();
 
@@ -596,6 +675,62 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
   } catch (error) {
     console.error(`[User: ${req.userId}] Nail customize error:`, error);
     res.status(500).json({ success: false, message: 'Customization failed: ' + error.message });
+  }
+});
+
+// POST /api/nails/design/:designId/restore - Restore a previous version from edit history
+router.post('/design/:designId/restore', authenticate, async (req, res) => {
+  try {
+    const { designId } = req.params;
+    const { designIndex = 0, historyIndex } = req.body;
+
+    const nailDesign = await NailDesign.findById(designId);
+    if (!nailDesign) {
+      return res.status(404).json({ success: false, message: 'Nail design not found' });
+    }
+    if (nailDesign.userId.toString() !== req.userId) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const designOption = nailDesign.suggestedDesigns[designIndex];
+    if (!designOption) {
+      return res.status(400).json({ success: false, message: 'Invalid design index' });
+    }
+
+    const history = designOption.editHistory || [];
+    if (historyIndex < 0 || historyIndex >= history.length) {
+      return res.status(400).json({ success: false, message: 'Invalid history index' });
+    }
+
+    const versionToRestore = history[historyIndex];
+
+    // Save current version to history before restoring
+    if (designOption.imageUrl) {
+      nailDesign.suggestedDesigns[designIndex].editHistory.push({
+        imageUrl: designOption.imageUrl,
+        provider: designOption.provider || 'unknown',
+        action: 'restore',
+        createdAt: new Date(),
+      });
+    }
+
+    // Restore the old version
+    nailDesign.suggestedDesigns[designIndex].imageUrl = versionToRestore.imageUrl;
+    nailDesign.suggestedDesigns[designIndex].provider = versionToRestore.provider || 'unknown';
+    await nailDesign.save();
+
+    console.log(`✅ Restored nail design ${designIndex} to version from ${versionToRestore.createdAt}`);
+
+    res.json({
+      success: true,
+      data: {
+        imageUrl: versionToRestore.imageUrl,
+        provider: versionToRestore.provider,
+      },
+    });
+  } catch (error) {
+    console.error(`[User: ${req.userId}] Nail restore error:`, error);
+    res.status(500).json({ success: false, message: 'Restore failed: ' + error.message });
   }
 });
 
@@ -1116,6 +1251,58 @@ function buildNailMetadataUpdate(originalDesign, customization) {
   }
 
   return updates;
+}
+
+/**
+ * Use Gemini to rewrite title + description so they reflect the actual customized
+ * design instead of stale copy from the original. Returns null if Gemini is
+ * unavailable, so callers should keep the heuristic baseline as a fallback.
+ */
+async function regenerateNailTitleAndDescription(updatedDesign, customization) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+
+  const { GoogleGenerativeAI } = await import('@google/generative-ai');
+  const client = new GoogleGenerativeAI(apiKey);
+
+  const { zones = {}, shape = '', finish = '', length = '', styles = [], customText = '' } = customization || {};
+  const arts = Object.values(zones).flat();
+
+  const prompt = `You are writing copy for a nail design that the user just customized.
+
+ORIGINAL design (now stale — the image has been edited):
+- Title: ${updatedDesign.title || ''}
+- Description: ${(updatedDesign.description || '').replace(/\s*Customized with:.*$/i, '')}
+
+USER'S CUSTOMIZATION (this is what the new image now shows):
+${shape ? `- Shape: ${shape}\n` : ''}${finish ? `- Finish: ${finish}\n` : ''}${length ? `- Length: ${length}\n` : ''}${styles.length ? `- Styles: ${styles.join(', ')}\n` : ''}${arts.length ? `- Art elements: ${arts.join(', ')}\n` : ''}${customText ? `- Free-text request: "${customText}"\n` : ''}
+The free-text request is the MOST important signal — if the user said "I love unicorns",
+the new design has unicorns and the title/description must reflect unicorns, NOT the old theme.
+
+Return ONLY a JSON object (no markdown fences, no commentary) with this exact shape:
+{"title": "...", "description": "...", "reasoning": "..."}
+
+Rules:
+- title: 2-4 words, catchy, reflects the NEW design
+- description: 1-2 sentences describing the new design as if from scratch
+- reasoning: 1 sentence on why this design fits the request`;
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001'];
+  for (const model of models) {
+    try {
+      const genModel = client.getGenerativeModel({ model });
+      const result = await genModel.generateContent(prompt);
+      const text = result.response.text().trim();
+      // Strip accidental markdown fences
+      const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed.title || parsed.description) return parsed;
+    } catch (err) {
+      if (err.message?.includes('does not exist')) continue;
+      // Parse error or other — try next model
+    }
+  }
+  return null;
 }
 
 export default router;

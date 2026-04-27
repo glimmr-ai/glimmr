@@ -122,32 +122,49 @@ export default function NailResultsPage() {
     }
   };
 
-  const handleDownload = async () => {
-    const currentDesign = designData.suggestedDesigns[selectedDesignIndex];
-
-    if (!currentDesign.imageUrl) {
-      alert('Please wait for the image to finish generating before downloading.');
-      return;
-    }
-
+  const downloadImageByUrl = async (imageUrl: string, filename: string) => {
     try {
-      // Fetch the image as a blob
-      const response = await fetch(currentDesign.imageUrl);
+      const response = await fetch(`/api/download-image?url=${encodeURIComponent(imageUrl)}`);
+      if (!response.ok) throw new Error(`Proxy ${response.status}`);
       const blob = await response.blob();
-
-      // Create a download link
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${currentDesign.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.png`;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Download failed:', err);
-      // Fallback to direct link
-      window.open(currentDesign.imageUrl, '_blank');
+      window.open(imageUrl, '_blank');
+    }
+  };
+
+  const handleDownload = async () => {
+    const currentDesign = designData.suggestedDesigns[selectedDesignIndex];
+    if (!currentDesign.imageUrl) {
+      alert('Please wait for the image to finish generating before downloading.');
+      return;
+    }
+    const safeTitle = (currentDesign.title || 'nail_design').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    await downloadImageByUrl(currentDesign.imageUrl, `${safeTitle}.png`);
+  };
+
+  const handleRestoreVersion = async (historyIndex: number) => {
+    if (!confirm('Restore this version? Current design will be saved to history.')) return;
+    try {
+      const resp = await axios.post(
+        getApiUrl(`nails/design/${designId}/restore`),
+        { designIndex: selectedDesignIndex, historyIndex },
+        { headers: getAuthHeaders() }
+      );
+      if (!resp.data?.success) throw new Error(resp.data?.message || 'Restore failed');
+      // Refetch to get the updated history
+      await fetchDesign();
+    } catch (err: any) {
+      console.error('Restore failed:', err);
+      alert(err.response?.data?.message || err.message || 'Restore failed');
     }
   };
 
@@ -410,6 +427,61 @@ export default function NailResultsPage() {
                 </div>
               </div>
             </div>
+
+            {/* Version History */}
+            {currentDesign.editHistory && currentDesign.editHistory.length > 0 && (
+              <div className="bg-white rounded-2xl shadow-lg p-6">
+                <h3 className="text-lg font-semibold text-gray-900 mb-3">
+                  Version History ({currentDesign.editHistory.length} previous)
+                </h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  Tap a version to download it, or use Restore to make it the current design.
+                </p>
+                <div className="flex gap-3 overflow-x-auto pb-2">
+                  {currentDesign.editHistory.map((version: any, idx: number) => {
+                    const safeTitle = (currentDesign.title || 'nail_design')
+                      .replace(/[^a-z0-9]/gi, '_')
+                      .toLowerCase();
+                    return (
+                      <div key={idx} className="flex-shrink-0 w-24">
+                        <div className="relative rounded-lg overflow-hidden border-2 border-gray-200">
+                          <img
+                            src={version.imageUrl}
+                            alt={`Version ${idx + 1}`}
+                            className="w-24 h-24 object-cover"
+                          />
+                          <span className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-[10px] text-center py-0.5">
+                            {version.action === 'customize'
+                              ? 'Edit'
+                              : version.action === 'regenerate'
+                              ? 'Regen'
+                              : 'Restore'}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex gap-1">
+                          <button
+                            onClick={() =>
+                              downloadImageByUrl(version.imageUrl, `${safeTitle}_v${idx + 1}.png`)
+                            }
+                            className="flex-1 text-[10px] px-1 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-700"
+                            title="Download this version"
+                          >
+                            Download
+                          </button>
+                          <button
+                            onClick={() => handleRestoreVersion(idx)}
+                            className="flex-1 text-[10px] px-1 py-1 rounded bg-orange-100 hover:bg-orange-200 text-orange-700"
+                            title="Restore this version"
+                          >
+                            Restore
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Design Studio Customizer */}
             {showCustomizer && currentDesign.imageUrl && (

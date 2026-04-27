@@ -14,19 +14,28 @@ const __dirname = path.dirname(__filename);
 // Navigate from /services to /backend root
 const backendRoot = path.dirname(__dirname);
 
-// Initialize Google Cloud Storage
-let gcsStorage = null;
+// Initialize Google Cloud Storage LAZILY.
+// On hosts like Railway, the runtime bootstrap that writes
+// GOOGLE_APPLICATION_CREDENTIALS from GOOGLE_CREDENTIALS_JSON may not have
+// executed yet when this module is first imported. Initializing eagerly here
+// caused gcsBucket to stay null forever, so every generated image fell through
+// to Railway's ephemeral local disk and disappeared on the next deploy.
 let gcsBucket = null;
+let gcsChecked = false;
 const GCS_BUCKET_NAME = process.env.GCS_BUCKET_NAME || 'glimmr-generated-images';
 
-if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+function getGcsBucket() {
+  if (gcsChecked) return gcsBucket;
+  if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) return null; // try again later
+  gcsChecked = true;
   try {
-    gcsStorage = new Storage();
+    const gcsStorage = new Storage();
     gcsBucket = gcsStorage.bucket(GCS_BUCKET_NAME);
-    console.log(`☁️  GCS initialized: bucket="${GCS_BUCKET_NAME}"`);
+    console.log(`☁️  GCS initialized lazily: bucket="${GCS_BUCKET_NAME}"`);
   } catch (err) {
     console.warn('⚠️  GCS initialization failed, falling back to local storage:', err.message);
   }
+  return gcsBucket;
 }
 
 // Use separate DALL-E key (Glimmr) for image generation, fallback to regular OpenAI key
@@ -34,14 +43,21 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_DALLE_API_KEY || process.env.OPENAI_API_KEY,
 });
 
-// Initialize Google Gen AI client for Vertex (Gemini 2.5 Flash Image)
+// Lazily initialize the Google Gen AI client for Vertex (Gemini 2.5 Flash Image).
+// We can't init at module load because on hosts like Railway, the runtime
+// bootstrap that writes GOOGLE_APPLICATION_CREDENTIALS from GOOGLE_CREDENTIALS_JSON
+// may not have executed yet when this module is first imported.
 let geminiClient = null;
-if (process.env.GOOGLE_CLOUD_PROJECT_ID && process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  geminiClient = new GoogleGenAI({
-    vertexai: true,
-    project: process.env.GOOGLE_CLOUD_PROJECT_ID,
-    location: 'us-central1',
-  });
+function getGeminiClient() {
+  if (geminiClient) return geminiClient;
+  if (process.env.GOOGLE_CLOUD_PROJECT_ID && process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    geminiClient = new GoogleGenAI({
+      vertexai: true,
+      project: process.env.GOOGLE_CLOUD_PROJECT_ID,
+      location: 'us-central1',
+    });
+  }
+  return geminiClient;
 }
 
 // Initialize Replicate client for Flux 1.1 Pro
@@ -64,10 +80,11 @@ async function saveBase64Image(base64Data) {
   const filename = `imagen-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.${imageType}`;
 
   // ── Try GCS first ──
-  if (gcsBucket) {
+  const bucket = getGcsBucket();
+  if (bucket) {
     try {
       const gcsPath = `generated/${filename}`;
-      const file = gcsBucket.file(gcsPath);
+      const file = bucket.file(gcsPath);
       await file.save(buffer, {
         metadata: { contentType: mimeType },
         resumable: false,
@@ -192,7 +209,8 @@ async function generateWithDalleQueued(prompt, { size = '1024x1024', quality = '
  * Production model for image generation (Vertex AI)
  */
 async function generateWithNanoBananaPro(prompt) {
-  if (!geminiClient) {
+  const client = getGeminiClient();
+  if (!client) {
     throw new Error('Vertex AI not configured. Set GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS');
   }
 
@@ -217,7 +235,7 @@ async function generateWithNanoBananaPro(prompt) {
       console.log('      credentials:', dbgCreds);
       console.log('      attempt:', attempt, '/', maxAttempts);
 
-      const response = await geminiClient.models.generateContent({
+      const response = await client.models.generateContent({
         model: dbgModel,
         contents: prompt,
         config: {
@@ -258,7 +276,8 @@ async function generateWithNanoBananaPro(prompt) {
  * This is true image-to-image editing — the AI sees the original and modifies it.
  */
 export async function editImageWithGemini(sourceImageUrl, editPrompt) {
-  if (!geminiClient) {
+  const client = getGeminiClient();
+  if (!client) {
     throw new Error('Vertex AI not configured. Set GOOGLE_CLOUD_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS');
   }
 
@@ -311,7 +330,7 @@ export async function editImageWithGemini(sourceImageUrl, editPrompt) {
       }
 
       // Send image + edit prompt to Gemini
-      const response = await geminiClient.models.generateContent({
+      const response = await client.models.generateContent({
         model: 'gemini-2.5-flash-image',
         contents: [
           {
@@ -661,12 +680,12 @@ function buildHennaShotPrompts({
 
   // Condensed quality guards to stay under DALL-E's 4000 char limit
   const qualityGuards = `
-REQUIREMENTS: EXACTLY TWO matching body parts (2 hands/feet/legs), 5 fingers per hand, 5 toes per foot. REALISTIC COLOR PHOTO on REAL HUMAN SKIN with natural skin tones and dark reddish-brown henna stain. Professional DSLR macro photography, 8K resolution, razor-sharp crisp linework, dense intricate patterns. FORBIDDEN: NO black-and-white, NO grayscale, NO illustrations, NO jewelry unless requested, NO paper/fabric surfaces.`;
+REQUIREMENTS: EXACTLY TWO matching body parts (2 hands/feet/legs), 5 fingers per hand, 5 toes per foot. REALISTIC COLOR PHOTO on REAL HUMAN SKIN with natural skin tones and dark reddish-brown henna stain. Professional DSLR macro photography, 8K resolution, razor-sharp crisp linework, dense intricate patterns. FORBIDDEN: NO black-and-white, NO grayscale, NO illustrations, NO jewelry unless requested, NO paper/fabric surfaces, NO colored overlays or cartoon characters within the design area, NO blue/green/yellow/non-henna colors inside the henna design, NO 3D objects, NO painted illustrations, NO stickers pasted on the skin. Every motif must be rendered IN HENNA STAIN (dark reddish-brown line-work) as stylized traditional illustrations integrated into the pattern — never as separate colored objects.`;
 
   // Base prompt header - emphasize REALISTIC COLOR PHOTO and specific motifs
   const motifInstruction = patternText
-    ? `MUST INCLUDE THESE SPECIFIC MOTIFS prominently in the design: ${patternText}. These motifs are NON-NEGOTIABLE and must be clearly visible.`
-    : 'Include intricate traditional motifs (paisley, mandala, floral, peacock, jaali).';
+    ? `Incorporate these motifs AS PART OF THE HENNA LINE-WORK ITSELF, drawn in the same dark reddish-brown henna stain as the rest of the design: ${patternText}. These must be stylized traditional henna illustrations — NOT separate colored objects, NOT painted illustrations, NOT 3D renderings, NOT cartoon overlays. Render every motif as flat henna stain line-art, seamlessly integrated into the surrounding intricate patterns.`
+    : 'Include intricate traditional motifs (paisley, mandala, floral, peacock, jaali) — all rendered as henna stain line-work, never as colored overlays.';
 
   const base = `REALISTIC COLOR PHOTOGRAPH of professional mehndi/henna art on REAL HUMAN SKIN with NATURAL SKIN TONES. ${sceneText} Style: ${cultural}${styleText ? `, ${styleText}` : ''}.
 ${motifInstruction}
@@ -707,18 +726,33 @@ NOT a manicure photo - palms facing UP showing palm lines.`
     // Generate back of hand shot if requested or default (full hand)
     console.log(`   🖐️ Will generate BACK OF HAND shot: ${!wantsOnlyPalm}`);
     if (!wantsOnlyPalm) {
-      // CRITICAL: AI models struggle with "back of hand" terminology.
-      // Using completely different framing: describe it as a MANICURE PHOTO showing polished nails,
-      // which AI models ALWAYS render from the correct angle (top/dorsal view).
+      // CRITICAL: Models default to palm-up when they hear "henna" + "hands".
+      // Anchor the pose with unmistakable physical cues: visible FINGERNAILS, KNUCKLES,
+      // TENDONS, and the back of the wrist (where a watch sits). Lead with the pose,
+      // mention henna only AFTER the camera/anatomy is locked in. Hard-ban palm cues.
       shots.push(
-        `${base} SUBJECT: MANICURE-STYLE PHOTO OF EXACTLY TWO HANDS WITH HENNA.
-CRITICAL COUNT: ONLY 2 HANDS TOTAL - one left hand and one right hand. NOT 3 hands, NOT 4 hands - EXACTLY 2.
-POSE: Hands positioned like a nail salon photo - fingers extended forward, NAILS FACING CAMERA. Hands placed side by side symmetrically.
-The viewer sees: POLISHED FINGERNAILS prominently displayed, knuckle ridges, hand tendons, veins.
-The viewer does NOT see: palm lines, palm creases (palms face DOWN away from camera).
-HENNA PLACEMENT: Beautiful intricate mehndi on the TOP SURFACE of hands - from cuticles to wrist, flowing over knuckles.${denseReinforcement}
-COMPOSITION: EXACTLY 2 hands (1 left + 1 right), 5 fingers each, fingernails visible, elegant neutral background.
-REFERENCE: Like Instagram nail art but with mehndi henna patterns on hand surface.`
+        `${base} PHOTOGRAPH OF THE BACK (DORSAL SIDE) OF TWO HUMAN HANDS.
+
+ANATOMY VISIBLE TO CAMERA (this is what defines the shot):
+- FINGERNAILS on all 10 fingers, clearly visible, facing the lens
+- KNUCKLE BONES and finger joints raised and visible
+- HAND TENDONS and slight VEINS across the back of the hand
+- HAIR FOLLICLES on the skin (back of hand has hair, palms do not)
+- The BACK of the WRIST (where a wristwatch would sit), NOT the inner wrist
+
+ABSOLUTELY NOT VISIBLE (these would mean the wrong side):
+- NO palm lines, NO heart line, NO life line, NO head line
+- NO palm creases, NO soft inner-palm skin, NO finger pads
+- NO cupped or open-palm pose
+- The palms are FACING THE GROUND, hidden from camera
+
+POSE: Both hands laid FLAT with the BACK SIDE UP, like resting hands on a table for a manicure photo, fingers gently extended, side by side.
+
+HENNA: Intricate mehndi applied to the DORSAL (top) skin surface — flowing from fingernails over the knuckles and down to the back of the wrist. Central motif on the back of each hand.${denseReinforcement}
+
+COUNT: Exactly 2 hands total (1 left + 1 right), 5 fingers each, 10 fingernails visible.
+BACKGROUND: Elegant neutral.
+NEGATIVE: not palm-up, not palm reading, not fortune teller pose, no palm lines.`
       );
     }
   }
@@ -935,3 +969,19 @@ export async function generateMoodboard(recommendations, analysis) {
 
 // Re-export shared utilities
 export { saveBase64Image, withRetries, runQueued, isRetryable };
+
+/**
+ * Thin wrapper so other services can generate a one-off reference image
+ * without knowing which underlying provider/queue is used. Uses Flux 1.1
+ * Pro via Replicate — cheapest per-image of our generators and good for
+ * the "here's what that hairstyle looks like" use case. Returns a public
+ * URL (GCS or local fallback) or null on failure.
+ */
+export async function generateReferenceImage(prompt, { aspectRatio = '1:1' } = {}) {
+  try {
+    return await generateWithFluxPro(prompt, { aspectRatio });
+  } catch (err) {
+    console.warn('generateReferenceImage failed:', err.message);
+    return null;
+  }
+}

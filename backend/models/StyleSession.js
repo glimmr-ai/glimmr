@@ -55,6 +55,15 @@ const styleSessionSchema = new mongoose.Schema({
     recommendations: [{
       type: String
     }],
+    // Personalized enhancement tips generated from the same Gemini pass
+    // as the rest of the analysis. Uses Mixed so we can iterate on the
+    // shape without schema migrations.
+    styleTips: {
+      hairstyle: mongoose.Schema.Types.Mixed,
+      eyewear: mongoose.Schema.Types.Mixed,
+      jewelry: mongoose.Schema.Types.Mixed,
+      makeup: mongoose.Schema.Types.Mixed,
+    },
     confidence: {
       type: Number,
       default: 75

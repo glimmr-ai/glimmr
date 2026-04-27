@@ -114,7 +114,15 @@ const nailDesignSchema = new mongoose.Schema({
     colorPalette: [String],
     techniques: [String],
     difficultyLevel: String,
-    bestFor: String
+    bestFor: String,
+    provider: String, // AI provider that generated this image ('vertex', 'flux', 'dalle')
+    editHistory: [{
+      imageUrl: String,
+      provider: String,
+      action: String, // 'customize', 'regenerate', or 'restore'
+      customization: mongoose.Schema.Types.Mixed,
+      createdAt: { type: Date, default: Date.now }
+    }]
   }],
 
   // Product Recommendations

@@ -9,7 +9,11 @@ import path from 'path';
  */
 export async function compressImage(filePath, maxDimension = 1024, quality = 85) {
   try {
+    // .rotate() with no args applies EXIF orientation and strips the tag.
+    // Must run before .resize() or iPhone photos come out sideways because
+    // resize drops EXIF but doesn't bake the rotation into pixels.
     const imageBuffer = await sharp(filePath)
+      .rotate()
       .resize(maxDimension, maxDimension, {
         fit: 'inside',
         withoutEnlargement: true

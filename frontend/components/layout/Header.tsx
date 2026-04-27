@@ -5,13 +5,14 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useProfile } from '@/lib/hooks';
+import { useProfile, notifyAuthChange } from '@/lib/hooks';
 
 export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userName, setUserName] = useState('');
+  const [userEmail, setUserEmail] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { profile, loading: profileLoading } = useProfile();
@@ -22,11 +23,13 @@ export default function Header() {
     if (profile) {
       setIsAuthenticated(true);
       setUserName(profile.name || 'User');
+      setUserEmail((profile as any).email || '');
       setIsAdmin(profile.role === 'admin');
       try { localStorage.setItem('user', JSON.stringify(profile)); } catch (e) {}
     } else {
       setIsAuthenticated(false);
       setUserName('');
+      setUserEmail('');
       setIsAdmin(false);
       localStorage.removeItem('user');
     }
@@ -35,12 +38,13 @@ export default function Header() {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    notifyAuthChange();
     setIsAuthenticated(false);
     router.push('/login');
   };
 
-  // Don't show header on login/register pages
-  if (pathname === '/login' || pathname === '/register') {
+  // Don't show header on auth pages
+  if (pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname.startsWith('/reset-password')) {
     return null;
   }
 
@@ -112,7 +116,15 @@ export default function Header() {
                       className="fixed inset-0 z-10"
                       onClick={() => setIsMenuOpen(false)}
                     />
-                    <div className="absolute right-0 mt-2 w-56 bg-white border border-neutral-200 py-2 z-20">
+                    <div className="absolute right-0 mt-2 w-64 bg-white border border-neutral-200 py-2 z-20">
+                      {/* User identity */}
+                      <div className="px-5 pt-2 pb-3">
+                        <div className="text-sm font-semibold text-neutral-900 truncate">{userName}</div>
+                        {userEmail && (
+                          <div className="text-xs text-neutral-500 truncate">{userEmail}</div>
+                        )}
+                      </div>
+                      <div className="border-t border-neutral-200 my-1" />
                       <Link
                         href="/profile"
                         className="block px-5 py-3 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
@@ -125,7 +137,14 @@ export default function Header() {
                         className="block px-5 py-3 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
                         onClick={() => setIsMenuOpen(false)}
                       >
-                        Style History
+                        History
+                      </Link>
+                      <Link
+                        href="/profile?tab=settings"
+                        className="block px-5 py-3 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Settings
                       </Link>
                       {isAdmin && (
                         <>

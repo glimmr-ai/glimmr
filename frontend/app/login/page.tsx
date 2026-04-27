@@ -10,6 +10,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { API_URL } from '@/lib/api-config';
 import { getToken } from '@/lib/api';
+import { notifyAuthChange } from '@/lib/hooks';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -97,7 +98,10 @@ export default function LoginPage() {
       // Verify it was stored correctly
       const storedToken = getToken();
       console.log('✅ Token stored, verification:', storedToken?.substring(0, 20) + '...');
-      
+
+      // Notify all components that auth state changed (invalidates profile cache)
+      notifyAuthChange();
+
       // Redirect to analyze page
       console.log('🚀 Redirecting to /analyze...');
       router.push('/analyze');
@@ -117,8 +121,19 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <Card className="max-w-md w-full p-8">
+    <div
+      className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8"
+      style={{ background: 'url(/vanitybg.png) center center / cover fixed' }}
+    >
+      <Card className="max-w-md w-full p-8 backdrop-blur-sm bg-white/90 shadow-2xl">
+        {/* Back to home */}
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-primary-700 mb-4"
+        >
+          <span aria-hidden="true">←</span> Back to Glimmr
+        </Link>
+
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold bg-gradient-to-r from-primary-600 to-primary-500 bg-clip-text text-transparent">
@@ -172,12 +187,18 @@ export default function LoginPage() {
 
           <Button
             type="submit"
-            className="w-full py-3"
+            className="w-full py-3 bg-gradient-to-r from-primary-700 to-primary-500 hover:from-primary-800 hover:to-primary-600 border-primary-700 text-white shadow-md"
             disabled={isLoading}
             isLoading={isLoading}
           >
             {isLoading ? 'Signing In...' : 'Sign In'}
           </Button>
+
+          <div className="text-right">
+            <Link href="/forgot-password" className="text-sm text-primary-600 hover:text-primary-700">
+              Forgot your password?
+            </Link>
+          </div>
         </form>
 
         {/* Footer */}

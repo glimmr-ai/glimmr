@@ -483,9 +483,13 @@ export async function analyzeHennaDesign({
 
       const analysis = parseResponse(responseText);
 
-      // Ensure content safety flag
+      // Fail closed: if the model didn't return contentSafe, treat the
+      // response as untrusted and mark unsafe. The previous default was
+      // true, which let any parsing failure silently bypass the check.
       if (!analysis.hasOwnProperty('contentSafe')) {
-        analysis.contentSafe = true;
+        console.warn('   ⚠️ contentSafe missing from analysis — failing closed');
+        analysis.contentSafe = false;
+        analysis.moderationFlags = analysis.moderationFlags || ['Content safety could not be verified'];
       }
 
       console.log('   Confidence:', analysis.confidence + '%');

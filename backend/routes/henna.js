@@ -12,6 +12,8 @@ import { editImageWithGemini } from '../services/imageGeneration.js';
 import { searchHennaArtists } from '../services/hennaArtistSearch.js';
 import { generateDIYTutorial } from '../services/hennaDIYTutorial.js';
 import { compressUploadedImages } from '../utils/imageProcessor.js';
+import { moderateFields, capCustomText, MAX_CUSTOM_TEXT_LENGTH } from '../utils/contentModeration.js';
+import { moderateUploadedFiles } from '../utils/imageModeration.js';
 
 const router = express.Router();
 
@@ -191,7 +193,7 @@ router.get('/my-designs', authenticate, async (req, res) => {
 router.post('/analyze', authenticate, upload.fields([
   { name: 'photos', maxCount: 5 },
   { name: 'bodyPartPhoto', maxCount: 5 },
-  { name: 'outfitPhoto', maxCount: 3 }
+  { name: 'outfitPhoto', maxCount: 5 }
 ]), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     console.log('\n🎨 === HENNA DESIGN ANALYSIS REQUEST ===');
@@ -212,6 +214,34 @@ router.post('/analyze', authenticate, upload.fields([
       return res.status(400).json({
         success: false,
         message: 'Text description is required'
+      });
+    }
+
+    // Cap and run our expanded moderation on the user-supplied text BEFORE
+    // we spend time/money on AI analysis. The vision analysis pipeline still
+    // runs its own check (defense in depth).
+    const cappedTextDescription = capCustomText(textDescription, 2000);
+    const earlyModeration = moderateFields([cappedTextDescription]);
+    if (!earlyModeration.safe) {
+      console.warn(`[User: ${req.userId}] Henna create blocked (${earlyModeration.category})`);
+      return res.status(400).json({
+        success: false,
+        message: earlyModeration.reason,
+        category: earlyModeration.category,
+      });
+    }
+
+    // Image moderation: run Cloud Vision SafeSearch on every uploaded photo
+    // BEFORE we hand it off to the AI pipeline or persist anything. Rejected
+    // uploads are deleted from disk inside moderateUploadedFiles. This is
+    // the boundary where we keep CSAM/explicit/violent imagery out.
+    const imageModeration = await moderateUploadedFiles(req.files);
+    if (!imageModeration.safe) {
+      console.warn(`[User: ${req.userId}] Henna upload blocked (${imageModeration.category})`);
+      return res.status(400).json({
+        success: false,
+        message: imageModeration.reason,
+        category: imageModeration.category,
       });
     }
 
@@ -634,6 +664,28 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Design has no image to customize' });
     }
 
+    // Cap and moderate user-supplied free text and zone values before they
+    // reach the image editor. The provider safety filters are still the main
+    // backstop, but this is the first line of defense.
+    if (customization && typeof customization === 'object') {
+      customization.customText = capCustomText(customization.customText, MAX_CUSTOM_TEXT_LENGTH);
+    }
+    const moderationFields = [
+      customization?.customText,
+      ...(Array.isArray(customization?.styles) ? customization.styles : []),
+      ...(Array.isArray(customization?.globalPatterns) ? customization.globalPatterns : []),
+      ...Object.values(customization?.zones || {}).flat().filter(v => typeof v === 'string'),
+    ];
+    const moderation = moderateFields(moderationFields);
+    if (!moderation.safe) {
+      console.warn(`[User: ${req.userId}] Henna customize blocked (${moderation.category}): "${(customization?.customText || '').substring(0, 100)}"`);
+      return res.status(400).json({
+        success: false,
+        message: moderation.reason,
+        category: moderation.category,
+      });
+    }
+
     // Build edit instructions from the customization data
     const editPrompt = buildCustomizedEditPrompt(designOption, customization);
     console.log(`   Edit prompt (first 200 chars): "${editPrompt.substring(0, 200)}..."`);
@@ -661,9 +713,24 @@ router.post('/design/:designId/customize', authenticate, async (req, res) => {
     hennaDesign.suggestedDesigns[designIndex].imageUrl = newImageUrl;
     hennaDesign.suggestedDesigns[designIndex].provider = 'vertex'; // Gemini always does the edit
 
-    // Update metadata based on customization
+    // Update metadata based on customization (heuristic baseline)
     const updatedMeta = buildHennaMetadataUpdate(designOption, customization);
     Object.assign(hennaDesign.suggestedDesigns[designIndex], updatedMeta);
+
+    // Then ask Gemini to rewrite title + description so they reflect the new image.
+    // The heuristic appends "Customized with: ..." which leaves stale copy and stacks
+    // on repeated edits. Best-effort — fall back silently to the heuristic.
+    try {
+      const regenerated = await regenerateHennaTitleAndDescription(
+        hennaDesign.suggestedDesigns[designIndex],
+        customization
+      );
+      if (regenerated?.title) hennaDesign.suggestedDesigns[designIndex].title = regenerated.title;
+      if (regenerated?.description) hennaDesign.suggestedDesigns[designIndex].description = regenerated.description;
+      if (regenerated?.reasoning) hennaDesign.suggestedDesigns[designIndex].reasoning = regenerated.reasoning;
+    } catch (e) {
+      console.warn('   ⚠️ Title/description regeneration failed, keeping heuristic copy:', e.message);
+    }
 
     await hennaDesign.save();
 
@@ -1145,7 +1212,9 @@ function buildHennaMetadataUpdate(originalDesign, customization) {
   if (customText.trim()) customizations.push(customText.trim());
 
   if (customizations.length > 0) {
-    updates.description = `${originalDesign.description || ''} Customized with: ${customizations.join(', ')}.`;
+    // Strip any prior "Customized with: ..." tail so repeated edits don't stack.
+    const baseDescription = (originalDesign.description || '').replace(/\s*Customized with:.*$/i, '').trim();
+    updates.description = `${baseDescription} Customized with: ${customizations.join(', ')}.`;
   }
 
   // Update title for major style changes
@@ -1159,6 +1228,59 @@ function buildHennaMetadataUpdate(originalDesign, customization) {
   }
 
   return updates;
+}
+
+/**
+ * Use Gemini to rewrite title + description so they reflect the actual customized
+ * henna design instead of stale copy. Returns null if Gemini is unavailable, so
+ * callers should keep the heuristic baseline as a fallback.
+ */
+async function regenerateHennaTitleAndDescription(updatedDesign, customization) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+
+  const { GoogleGenerativeAI } = await import('@google/generative-ai');
+  const client = new GoogleGenerativeAI(apiKey);
+
+  const { zones = {}, density = '', styles = [], globalPatterns = [], customText = '' } = customization || {};
+  const zonePatterns = Object.entries(zones)
+    .filter(([, pats]) => Array.isArray(pats) && pats.length > 0)
+    .map(([zone, pats]) => `${zone}: ${pats.join(', ')}`);
+
+  const baseDescription = (updatedDesign.description || '').replace(/\s*Customized with:.*$/i, '').trim();
+
+  const prompt = `You are writing copy for a henna/mehndi design that the user just customized.
+
+ORIGINAL design (now stale — the image has been edited):
+- Title: ${updatedDesign.title || ''}
+- Description: ${baseDescription}
+
+USER'S CUSTOMIZATION (this is what the new image now shows):
+${density ? `- Density: ${density}\n` : ''}${styles.length ? `- Styles: ${styles.join(', ')}\n` : ''}${globalPatterns.length ? `- Global patterns: ${globalPatterns.join(', ')}\n` : ''}${zonePatterns.length ? `- Zone patterns:\n  ${zonePatterns.join('\n  ')}\n` : ''}${customText ? `- Free-text request: "${customText}"\n` : ''}
+The free-text request is the MOST important signal — it overrides the original theme.
+
+Return ONLY a JSON object (no markdown fences, no commentary) with this exact shape:
+{"title": "...", "description": "...", "reasoning": "..."}
+
+Rules:
+- title: 4-8 words, descriptive, reflects the NEW design (not the old one)
+- description: 2-4 sentences describing the new design as if from scratch — do NOT include any "Customized with:" suffix
+- reasoning: 1-2 sentences on why this design fits the request`;
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001'];
+  for (const model of models) {
+    try {
+      const genModel = client.getGenerativeModel({ model });
+      const result = await genModel.generateContent(prompt);
+      const text = result.response.text().trim();
+      const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed.title || parsed.description) return parsed;
+    } catch (err) {
+      if (err.message?.includes('does not exist')) continue;
+    }
+  }
+  return null;
 }
 
 export default router;

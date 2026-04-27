@@ -81,9 +81,11 @@ interface SessionData {
 }
 
 // Helper function to create Amazon search URL
+const AMAZON_AFFILIATE_TAG = process.env.NEXT_PUBLIC_AMAZON_AFFILIATE_TAG || 'glimmr-20';
+
 const createAmazonSearchUrl = (searchTerm: string) => {
   const encodedSearch = encodeURIComponent(searchTerm);
-  return `https://www.amazon.com/s?k=${encodedSearch}&tag=glimmr-20`;
+  return `https://www.amazon.com/s?k=${encodedSearch}&tag=${AMAZON_AFFILIATE_TAG}`;
 };
 
 export default function ResultsPage() {
@@ -94,7 +96,7 @@ export default function ResultsPage() {
   const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'analysis' | 'outfits' | 'products'>('analysis');
+  const [activeTab, setActiveTab] = useState<'analysis' | 'tips' | 'outfits' | 'products'>('analysis');
   const [isGeneratingRecommendations, setIsGeneratingRecommendations] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -270,7 +272,10 @@ export default function ResultsPage() {
           onClose={() => setToast(null)}
         />
       )}
-      <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-primary-50 py-12 px-4 sm:px-6 lg:px-8">
+      <div
+        className="min-h-screen pt-24 pb-12 px-4 sm:px-6 lg:px-8 bg-cover bg-center bg-fixed"
+        style={{ background: 'url(/vanity-bg.png) center center / cover fixed' }}
+      >
         <div className="max-w-7xl mx-auto">
           {/* Header */}
           <div className="mb-8">
@@ -328,6 +333,18 @@ export default function ResultsPage() {
           >
             Style Analysis
           </button>
+          {(sessionData.analysis as any)?.styleTips && (
+            <button
+              onClick={() => setActiveTab('tips')}
+              className={`px-6 py-2 rounded-lg font-medium transition-all ${
+                activeTab === 'tips'
+                  ? 'bg-gradient-to-r from-primary-600 to-primary-500 text-white'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              Style Tips
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('outfits')}
             className={`px-6 py-2 rounded-lg font-medium transition-all ${
@@ -368,10 +385,16 @@ export default function ResultsPage() {
               <Card className="p-6">
                 <h2 className="text-2xl font-semibold text-gray-900 mb-4">Your Photos</h2>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {sessionData.photos.map((photo, index) => (
+                  {sessionData.photos.map((photo, index) => {
+                    // New uploads are absolute GCS URLs; legacy rows may be
+                    // relative /uploads/... paths pointing at the backend.
+                    const src = /^https?:\/\//i.test(photo)
+                      ? photo
+                      : `${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || ''}${photo}`;
+                    return (
                     <div key={index} className="aspect-square rounded-lg overflow-hidden border-2 border-gray-200 hover:border-primary-400 transition-colors">
                       <img
-                        src={`${process.env.NEXT_PUBLIC_IMAGE_BASE_URL || 'http://localhost:5001'}${photo}`}
+                        src={src}
                         alt={`Analyzed photo ${index + 1}`}
                         className="w-full h-full object-cover"
                         onError={(e) => {
@@ -380,7 +403,8 @@ export default function ResultsPage() {
                         }}
                       />
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </Card>
             )}
@@ -457,15 +481,15 @@ export default function ResultsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
                     <p className="text-sm text-gray-600">Face Shape</p>
-                    <p className="font-medium">{sessionData.analysis.features.faceShape}</p>
+                    <p className="font-medium">{sessionData.analysis.features.faceShape || 'Not visible'}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Hair Color</p>
-                    <p className="font-medium">{sessionData.analysis.features.hairColor}</p>
+                    <p className="font-medium">{sessionData.analysis.features.hairColor || 'Not visible'}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Eye Color</p>
-                    <p className="font-medium">{sessionData.analysis.features.eyeColor}</p>
+                    <p className="font-medium">{sessionData.analysis.features.eyeColor || 'Not visible'}</p>
                   </div>
                 </div>
               </Card>
@@ -523,6 +547,139 @@ export default function ResultsPage() {
           </div>
         )}
 
+        {/* Style Tips Tab Content */}
+        {activeTab === 'tips' && (sessionData.analysis as any)?.styleTips && (
+          <div className="space-y-6">
+            {(() => {
+              const tips = (sessionData.analysis as any).styleTips;
+              type SuitEntry = string | { text: string; imageUrl?: string | null; purchaseUrl?: string | null };
+              const getText = (s: SuitEntry) => (typeof s === 'string' ? s : s.text);
+              const getImage = (s: SuitEntry) => (typeof s === 'string' ? null : s.imageUrl || null);
+              const getHref = (s: SuitEntry) => (typeof s === 'string' ? null : s.purchaseUrl || null);
+
+              const Section = ({
+                title,
+                icon,
+                data,
+              }: {
+                title: string;
+                icon: string;
+                data: { suits?: SuitEntry[]; avoid?: string[]; why?: string } | null;
+              }) => {
+                if (!data || (!data.suits?.length && !data.avoid?.length)) return null;
+                const hasImages = data.suits?.some((s) => getImage(s));
+                return (
+                  <Card className="p-6">
+                    <h3 className="text-xl font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                      <span>{icon}</span> {title}
+                    </h3>
+                    {data.why && (
+                      <p className="text-sm text-gray-600 italic mb-4">{data.why}</p>
+                    )}
+                    {data.suits && data.suits.length > 0 && (
+                      <div className="mb-5">
+                        <p className="text-sm font-semibold text-green-700 mb-3">✓ Works for you</p>
+                        {hasImages ? (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                            {data.suits.map((s, i) => {
+                              const img = getImage(s);
+                              const href = getHref(s);
+                              const label = getText(s);
+                              const inner = (
+                                <>
+                                  <div className="aspect-square bg-gray-50 flex items-center justify-center overflow-hidden">
+                                    {img ? (
+                                      <img
+                                        src={img}
+                                        alt={label}
+                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                        onError={(e) => {
+                                          (e.target as HTMLImageElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="text-3xl">✨</span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-gray-700 p-2 line-clamp-2 group-hover:text-primary-600">
+                                    {label}
+                                  </p>
+                                </>
+                              );
+                              return href ? (
+                                <a
+                                  key={i}
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="group block rounded-lg overflow-hidden border border-gray-200 hover:border-primary-400 hover:shadow-md transition-all"
+                                >
+                                  {inner}
+                                </a>
+                              ) : (
+                                <div
+                                  key={i}
+                                  className="group block rounded-lg overflow-hidden border border-gray-200"
+                                >
+                                  {inner}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <ul className="space-y-1">
+                            {data.suits.map((s, i) => (
+                              <li key={i} className="text-sm text-gray-700 flex gap-2">
+                                <span className="text-green-600">•</span>
+                                <span>{getText(s)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                    {data.avoid && data.avoid.length > 0 && (
+                      <div>
+                        <p className="text-sm font-semibold text-rose-700 mb-2">✗ Avoid</p>
+                        <ul className="space-y-1">
+                          {data.avoid.map((s, i) => (
+                            <li key={i} className="text-sm text-gray-700 flex gap-2">
+                              <span className="text-rose-600">•</span>
+                              <span>{s}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </Card>
+                );
+              };
+
+              return (
+                <>
+                  <Section title="Hairstyle" icon="✂️" data={tips.hairstyle} />
+                  <Section title="Eyewear" icon="🕶️" data={tips.eyewear} />
+                  <Section title="Jewelry" icon="💎" data={tips.jewelry} />
+                  {tips.makeup && (
+                    <>
+                      <Section title="Lip Colors" icon="💄" data={tips.makeup.lips} />
+                      <Section title="Eye Makeup" icon="👁️" data={tips.makeup.eyes} />
+                      {tips.makeup.complexion && (
+                        <Card className="p-6">
+                          <h3 className="text-xl font-semibold text-gray-900 mb-2 flex items-center gap-2">
+                            <span>✨</span> Complexion
+                          </h3>
+                          <p className="text-sm text-gray-700">{tips.makeup.complexion}</p>
+                        </Card>
+                      )}
+                    </>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        )}
+
         {/* Outfits Tab Content - UPDATED with images and shopping links */}
         {activeTab === 'outfits' && (
           <div>
@@ -548,25 +705,58 @@ export default function ResultsPage() {
                       {/* Items with shopping links */}
                       <div className="space-y-3">
                         <div>
-                          <p className="text-sm text-gray-500 mb-2">Items (click to shop):</p>
-                          <ul className="space-y-2">
-                            {outfit.items.map((item, idx) => (
-                              <li key={idx} className="flex items-center gap-2">
-                                <span className="text-primary-500">•</span>
-                                <a 
-                                  href={getOutfitItemLink(item)}
+                          <p className="text-sm text-gray-500 mb-3">Items (click to shop):</p>
+                          {/* Grid of product thumbnails when available, otherwise a bullet list */}
+                          {(outfit as any).itemDetails && (outfit as any).itemDetails.some((d: any) => d.imageUrl) ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                              {(outfit as any).itemDetails.map((item: any, idx: number) => (
+                                <a
+                                  key={idx}
+                                  href={item.purchaseUrl || getOutfitItemLink(item.name)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-gray-700 hover:text-primary-600 hover:underline transition-colors"
+                                  className="group block rounded-lg overflow-hidden border border-gray-200 hover:border-primary-400 hover:shadow-md transition-all"
                                 >
-                                  {item}
+                                  <div className="aspect-square bg-gray-50 flex items-center justify-center">
+                                    {item.imageUrl ? (
+                                      <img
+                                        src={item.imageUrl}
+                                        alt={item.name}
+                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                        onError={(e) => {
+                                          (e.target as HTMLImageElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="text-3xl">🛍️</span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-gray-700 p-2 line-clamp-2 group-hover:text-primary-600">
+                                    {item.name}
+                                  </p>
                                 </a>
-                                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                </svg>
-                              </li>
-                            ))}
-                          </ul>
+                              ))}
+                            </div>
+                          ) : (
+                            <ul className="space-y-2">
+                              {outfit.items.map((item, idx) => (
+                                <li key={idx} className="flex items-center gap-2">
+                                  <span className="text-primary-500">•</span>
+                                  <a
+                                    href={getOutfitItemLink(item)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-gray-700 hover:text-primary-600 hover:underline transition-colors"
+                                  >
+                                    {item}
+                                  </a>
+                                  <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                  </svg>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                         
                         {/* Tags */}
@@ -589,7 +779,7 @@ export default function ResultsPage() {
                             className="inline-flex items-center gap-2 bg-gradient-to-r from-primary-600 to-primary-500 text-white px-4 py-2 rounded-lg hover:from-primary-700 hover:to-primary-400 transition-all text-sm font-medium"
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
                             </svg>
                             Shop This Look on Amazon
                           </a>

@@ -99,25 +99,35 @@ async function getAnthropicClient() {
  */
 async function prepareImages(photoPaths) {
   const images = [];
-  
+
   for (let i = 0; i < photoPaths.length; i++) {
     const photoPath = photoPaths[i];
-    // Remove leading slash if present
-    const cleanPath = photoPath.startsWith('/') ? photoPath.substring(1) : photoPath;
-    const fullPath = path.join(process.cwd(), cleanPath);
-    
-    console.log(`   Loading image ${i + 1}:`, fullPath);
-    
-    if (!fs.existsSync(fullPath)) {
-      throw new Error(`Image file not found: ${fullPath}`);
+    let imageData;
+    let fullPath = photoPath;
+
+    if (/^https?:\/\//i.test(photoPath)) {
+      // Remote URL (e.g. GCS) — fetch into a buffer
+      console.log(`   Fetching image ${i + 1}:`, photoPath);
+      const resp = await fetch(photoPath);
+      if (!resp.ok) throw new Error(`Failed to fetch image: ${resp.status}`);
+      const arr = await resp.arrayBuffer();
+      imageData = Buffer.from(arr);
+    } else {
+      // Local path (leading-slash tolerated)
+      const cleanPath = photoPath.startsWith('/') ? photoPath.substring(1) : photoPath;
+      fullPath = path.join(process.cwd(), cleanPath);
+      console.log(`   Loading image ${i + 1}:`, fullPath);
+      if (!fs.existsSync(fullPath)) {
+        throw new Error(`Image file not found: ${fullPath}`);
+      }
+      imageData = fs.readFileSync(fullPath);
     }
-    
-    const imageData = fs.readFileSync(fullPath);
+
     const base64 = imageData.toString('base64');
     console.log(`   ✅ Image ${i + 1} loaded (${Math.round(base64.length / 1024)}KB)`);
-    
-    // Determine media type
-    const ext = path.extname(photoPath).toLowerCase();
+
+    // Determine media type from extension (GCS URLs still carry one)
+    const ext = path.extname(photoPath.split('?')[0]).toLowerCase();
     const mediaTypes = {
       '.jpg': 'image/jpeg',
       '.jpeg': 'image/jpeg',
@@ -125,7 +135,7 @@ async function prepareImages(photoPaths) {
       '.webp': 'image/webp'
     };
     const mediaType = mediaTypes[ext] || 'image/jpeg';
-    
+
     images.push({ base64, mediaType, fullPath });
   }
   
@@ -170,8 +180,34 @@ Return your response as valid JSON ONLY (no markdown, no explanation, no code bl
   "recommendations": [
     "5 SPECIFIC recommendations based on THIS person's AGE, gender, coloring, body type, and current style"
   ],
+  "styleTips": {
+    "hairstyle": {
+      "suits": ["3-5 specific cuts/styles that flatter THIS person's face shape, hair texture, and features"],
+      "avoid": ["2-4 cuts/styles that would not flatter them, with a brief reason"],
+      "why": "One short sentence explaining the reasoning grounded in what you see (face shape, features, proportions)."
+    },
+    "eyewear": {
+      "suits": ["3-4 frame shapes/styles that flatter this face shape (e.g. 'round wire frames', 'cat-eye acetate', 'rimless aviators')"],
+      "avoid": ["2-3 frame shapes to avoid with brief reasons"]
+    },
+    "jewelry": {
+      "suits": ["3-4 jewelry recommendations tailored to skin tone, face shape, and current style (metal tone, earring length/shape, necklace length, etc.)"],
+      "avoid": ["1-3 jewelry choices that would clash or overwhelm"]
+    },
+    "makeup": {
+      "lips": { "suits": ["2-4 lip color families that complement this skin tone and season"], "avoid": ["1-3 lip colors to avoid with a brief reason e.g. 'baby pink will wash out tan skin'"] },
+      "eyes": { "suits": ["2-4 eye looks/colors that flatter this eye color and undertone"], "avoid": ["1-3 eye looks to avoid"] },
+      "complexion": "1-sentence tip on foundation undertone / bronzer / blush that suits this person"
+    }
+  },
   "confidence": 85
 }
+
+IMPORTANT for styleTips:
+- Only include "makeup" when the person appears to present feminine or non-binary. For masculine-presenting adults, return "makeup": null.
+- For babies / toddlers (ageGroup baby or toddler), return styleTips: null — age-inappropriate.
+- Every "suits" / "avoid" value must be a short concrete phrase, not a paragraph.
+- Ground every tip in what you actually SEE in the photo. Do not give generic advice.
 
 CRITICAL: Return ONLY the JSON object, no other text.`;
 }
@@ -414,10 +450,27 @@ function validateAndNormalizeAnalysis(analysis) {
   const skinTones = ['Very Fair', 'Fair', 'Light', 'Medium', 'Tan', 'Deep', 'Very Deep'];
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
   const ageGroups = ['baby', 'toddler', 'child', 'teen', 'adult'];
+  const genders = ['male', 'female', 'non-binary', 'not-specified'];
+
+  // Gender must match the enum on StyleSession.analysis.gender or the
+  // save will blow up. Gemini sometimes returns freeform strings like
+  // "N/A - no person visible" when it can't decide — coerce to the
+  // closest enum value rather than passing garbage straight to mongoose.
+  const rawGender = (analysis.gender || '').toString().toLowerCase().trim();
+  let normalizedGender = 'not-specified';
+  if (genders.includes(rawGender)) {
+    normalizedGender = rawGender;
+  } else if (rawGender.includes('female') || rawGender === 'f' || rawGender.includes('woman')) {
+    normalizedGender = 'female';
+  } else if (rawGender.includes('male') && !rawGender.includes('female')) {
+    normalizedGender = 'male';
+  } else if (rawGender.includes('non') || rawGender.includes('nb') || rawGender.includes('enby')) {
+    normalizedGender = 'non-binary';
+  }
 
   return {
     ageGroup: ageGroups.includes(analysis.ageGroup?.toLowerCase()) ? analysis.ageGroup.toLowerCase() : 'adult',
-    gender: analysis.gender || 'not-specified',
+    gender: normalizedGender,
     dominantColors: Array.isArray(analysis.dominantColors) && analysis.dominantColors.length > 0 
       ? analysis.dominantColors 
       : ['#2C3E50', '#E74C3C', '#3498DB', '#F39C12'],
@@ -429,9 +482,11 @@ function validateAndNormalizeAnalysis(analysis) {
     skinTone: skinTones.includes(analysis.skinTone) ? analysis.skinTone : 'Medium',
     seasonType: seasons.includes(analysis.seasonType) ? analysis.seasonType : 'Autumn',
     features: {
-      faceShape: analysis.features?.faceShape || 'Oval',
-      hairColor: analysis.features?.hairColor || 'Brown',
-      eyeColor: analysis.features?.eyeColor || 'Brown'
+      // Don't fabricate defaults — if Gemini couldn't see a feature, leave
+      // it null so the UI can say "Not visible" instead of lying.
+      faceShape: analysis.features?.faceShape || null,
+      hairColor: analysis.features?.hairColor || null,
+      eyeColor: analysis.features?.eyeColor || null
     },
     currentStyle: analysis.currentStyle || 'Casual',
     recommendations: Array.isArray(analysis.recommendations) && analysis.recommendations.length > 0
@@ -443,8 +498,155 @@ function validateAndNormalizeAnalysis(analysis) {
         'Invest in quality basics that suit your style profile',
         'Accessorize thoughtfully to complete your looks'
       ],
+    styleTips: normalizeStyleTips(analysis.styleTips, normalizedGender),
     confidence: typeof analysis.confidence === 'number' ? analysis.confidence : 75
   };
+}
+
+/**
+ * Pass through styleTips with shape coercion. We intentionally don't
+ * fabricate tips when the model omitted them — better to hide the section
+ * than lie to the user.
+ */
+function normalizeStyleTips(tips, gender) {
+  if (!tips || typeof tips !== 'object') return null;
+
+  const normSuitsAvoid = (obj) => {
+    if (!obj || typeof obj !== 'object') return null;
+    const suits = Array.isArray(obj.suits) ? obj.suits.filter(Boolean).slice(0, 6) : [];
+    const avoid = Array.isArray(obj.avoid) ? obj.avoid.filter(Boolean).slice(0, 6) : [];
+    if (suits.length === 0 && avoid.length === 0) return null;
+    return { suits, avoid, ...(obj.why ? { why: String(obj.why) } : {}) };
+  };
+
+  const out = {
+    hairstyle: normSuitsAvoid(tips.hairstyle),
+    eyewear: normSuitsAvoid(tips.eyewear),
+    jewelry: normSuitsAvoid(tips.jewelry),
+  };
+
+  // Skip makeup for masculine-presenting analyses
+  if (gender !== 'male' && tips.makeup && typeof tips.makeup === 'object') {
+    out.makeup = {
+      lips: normSuitsAvoid(tips.makeup.lips),
+      eyes: normSuitsAvoid(tips.makeup.eyes),
+      ...(tips.makeup.complexion ? { complexion: String(tips.makeup.complexion) } : {}),
+    };
+  } else {
+    out.makeup = null;
+  }
+
+  // If everything is null, return null so the UI can hide the tab
+  if (!out.hairstyle && !out.eyewear && !out.jewelry && !out.makeup) return null;
+  return out;
+}
+
+/**
+ * Enrich each "suits" tip with a thumbnail. Hair suggestions get a
+ * Flux-generated reference portrait grounded in the user's coloring and
+ * age group. Eyewear/jewelry/makeup suggestions get Amazon product
+ * thumbnails so they're shoppable. Failures are non-fatal — any tip that
+ * couldn't be enriched just renders as text like before.
+ *
+ * Capped at 4 hair images per session to bound cost and latency.
+ */
+async function enrichStyleTipsWithImages(styleTips, analysis) {
+  if (!styleTips) return styleTips;
+
+  const { searchAmazonProducts } = await import('./amazonProducts.js');
+  const { generateReferenceImage } = await import('./imageGeneration.js');
+
+  const gender = analysis.gender;
+  const ageGroup = analysis.ageGroup;
+  const skinTone = analysis.skinTone;
+  const hairColor = analysis.features?.hairColor;
+
+  const genderWord =
+    gender === 'male' ? 'man' : gender === 'female' ? 'woman' : 'person';
+  const genderPrefix = gender === 'male' ? 'mens' : gender === 'female' ? 'womens' : '';
+
+  // --- Hair: generate reference portraits via Flux ------------------------
+  const enrichHairSuits = async (suits) => {
+    if (!Array.isArray(suits) || suits.length === 0) return suits;
+    // Cap to 4 to bound cost/latency (~$0.003 × 4 ≈ $0.012 per session).
+    const capped = suits.slice(0, 4);
+    const results = await Promise.all(
+      capped.map(async (text) => {
+        const prompt = [
+          `Professional studio portrait photograph of a ${ageGroup || 'adult'} ${genderWord}`,
+          hairColor ? `with ${hairColor.toLowerCase()} hair` : '',
+          skinTone ? `and ${skinTone.toLowerCase()} skin tone` : '',
+          `styled with ${text}`,
+          'neutral grey background, soft even lighting, high-end photography, photorealistic, head and shoulders, looking at camera',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        const imageUrl = await generateReferenceImage(prompt, { aspectRatio: '1:1' });
+        return { text, imageUrl: imageUrl || null };
+      })
+    );
+    // Tail items beyond the cap stay as plain strings so the UI still
+    // shows them as text-only bullets.
+    const tail = suits.slice(4).map((text) => ({ text, imageUrl: null }));
+    return [...results, ...tail];
+  };
+
+  // --- Product categories: enrich via Amazon product search --------------
+  const productQueryFor = {
+    eyewear: (s) => `${genderPrefix} ${s} sunglasses`.trim(),
+    jewelry: (s) => `${genderPrefix} ${s}`.trim(),
+    lips: (s) => `${s} lipstick`,
+    eyes: (s) => `${s} eyeshadow`,
+  };
+
+  const enrichProductSuits = async (suits, category) => {
+    if (!Array.isArray(suits) || suits.length === 0) return suits;
+    return Promise.all(
+      suits.map(async (text) => {
+        try {
+          const query = productQueryFor[category](text);
+          const [top] = await searchAmazonProducts(query, { maxResults: 1 });
+          return {
+            text,
+            imageUrl: top?.imageUrl || null,
+            purchaseUrl: top?.purchaseUrl || null,
+          };
+        } catch {
+          return { text, imageUrl: null, purchaseUrl: null };
+        }
+      })
+    );
+  };
+
+  const enrichSection = async (section, category) => {
+    if (!section) return section;
+    const suits =
+      category === 'hairstyle'
+        ? await enrichHairSuits(section.suits)
+        : await enrichProductSuits(section.suits, category);
+    return { ...section, suits };
+  };
+
+  // Fire all categories in parallel
+  const [hairstyle, eyewear, jewelry, lips, eyes] = await Promise.all([
+    enrichSection(styleTips.hairstyle, 'hairstyle'),
+    enrichSection(styleTips.eyewear, 'eyewear'),
+    enrichSection(styleTips.jewelry, 'jewelry'),
+    styleTips.makeup ? enrichSection(styleTips.makeup.lips, 'lips') : Promise.resolve(null),
+    styleTips.makeup ? enrichSection(styleTips.makeup.eyes, 'eyes') : Promise.resolve(null),
+  ]);
+
+  const enriched = { hairstyle, eyewear, jewelry };
+  if (styleTips.makeup) {
+    enriched.makeup = {
+      lips,
+      eyes,
+      ...(styleTips.makeup.complexion ? { complexion: styleTips.makeup.complexion } : {}),
+    };
+  } else {
+    enriched.makeup = null;
+  }
+  return enriched;
 }
 
 /**
@@ -567,10 +769,21 @@ export async function analyzeStyleWithAI(photoPaths, userId = null, sessionId = 
       
       const analysis = parseResponse(responseText);
       const normalized = validateAndNormalizeAnalysis(analysis);
-      
+
       // Ensure confidence is high for AI-powered analysis (not fallback)
       if (normalized.confidence < 70) {
         normalized.confidence = 85; // Set default high confidence for real AI analysis
+      }
+
+      // Enrich style tips with images (Flux-generated hair refs, Amazon
+      // thumbnails for the rest). Non-fatal — text tips still render if
+      // enrichment fails.
+      if (normalized.styleTips) {
+        try {
+          normalized.styleTips = await enrichStyleTipsWithImages(normalized.styleTips, normalized);
+        } catch (enrichErr) {
+          console.warn('Style tips enrichment failed (text-only fallback):', enrichErr.message);
+        }
       }
       
       // Calculate estimated cost

@@ -1,5 +1,7 @@
 import dotenv from 'dotenv';
 import UsageLog from '../models/UsageLog.js';
+import { searchAmazonProducts } from './amazonProducts.js';
+import { generateReferenceImage } from './imageGeneration.js';
 dotenv.config();
 
 // Lazy-loaded clients
@@ -11,7 +13,7 @@ let geminiClient = null;
 let geminiChecked = false;
 
 // Amazon affiliate tag - CHANGE THIS TO YOUR OWN TAG
-const AMAZON_AFFILIATE_TAG = 'glimmr25-20';
+const AMAZON_AFFILIATE_TAG = process.env.AMAZON_AFFILIATE_TAG || 'glimmr-20';
 
 /**
  * Get Amazon search prefix based on age and gender for targeted results
@@ -359,17 +361,83 @@ export async function generateAIOutfitRecommendations(analysis, userId = null) {
       
       let outfits = parseOutfitResponse(response);
       
-      // Add Amazon links to each outfit with age+gender specificity
+      // Add Amazon links to each outfit with age+gender specificity.
+      // We also enrich each item with a product thumbnail via the Amazon
+      // product search so the frontend can render a visual grid instead
+      // of a plain bullet list. If RAPIDAPI_KEY is not set or a lookup
+      // fails, the item still gets a name + search URL (no image).
       const amazonPrefix = getAmazonSearchPrefix(ageGroup, gender);
-      outfits = outfits.map(outfit => ({
-        ...outfit,
-        itemLinks: outfit.items.map(item => ({
-          name: item,
-          amazonUrl: createAmazonSearchUrl(`${amazonPrefix} ${item}`)
-        })),
-        // Create a better search term for "Shop All" based on the outfit's occasion
-        shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`)
-      }));
+      const genderWord =
+        gender === 'male' ? 'man' : gender === 'female' ? 'woman' : 'person';
+      const skinTone = analysis.skinTone || '';
+      const hairColor = analysis.features?.hairColor || '';
+
+      outfits = await Promise.all(
+        outfits.map(async (outfit) => {
+          // In parallel: (1) enrich each item via Amazon, (2) generate a
+          // hero image of the whole outfit via Flux so every card has a
+          // visual even when Amazon returns no thumbnails (or no
+          // RAPIDAPI_KEY is configured).
+          const enrichedItemsPromise = Promise.all(
+            outfit.items.map(async (item) => {
+              const query = `${amazonPrefix} ${item}`.trim();
+              const searchUrl = createAmazonSearchUrl(query);
+              try {
+                const [top] = await searchAmazonProducts(query, { maxResults: 1 });
+                return {
+                  name: item,
+                  imageUrl: top?.imageUrl || null,
+                  purchaseUrl: top?.purchaseUrl || searchUrl,
+                  searchUrl,
+                };
+              } catch {
+                return { name: item, imageUrl: null, purchaseUrl: searchUrl, searchUrl };
+              }
+            })
+          );
+
+          const heroPromise = (async () => {
+            if (outfit.imageUrl) return outfit.imageUrl; // trust whatever the model provided
+            const itemsDesc = (outfit.items || []).slice(0, 6).join(', ');
+            // Prompt is engineered to force a full-body lookbook shot —
+            // leading with "full body head to toe" and explicitly
+            // forbidding close-ups / beauty shots, otherwise Flux tends
+            // to interpret words like "glow" / "chic" / "evening" as a
+            // makeup portrait rather than an outfit photo.
+            const prompt = [
+              'Full body head-to-toe fashion lookbook photograph',
+              'showing the complete outfit from head to feet',
+              `featuring an ${ageGroup || 'adult'} ${genderWord}`,
+              skinTone ? `with ${skinTone.toLowerCase()} skin` : '',
+              hairColor ? `and ${hairColor.toLowerCase()} hair` : '',
+              `wearing: ${itemsDesc}`,
+              outfit.occasion ? `for ${outfit.occasion}` : '',
+              'standing pose, full figure visible, plain studio background, soft even lighting',
+              'editorial fashion catalog style, photorealistic, magazine quality',
+              'NOT a close-up, NOT a portrait, NOT a beauty shot, NOT cropped at the waist',
+            ]
+              .filter(Boolean)
+              .join(', ');
+            return generateReferenceImage(prompt, { aspectRatio: '3:4' });
+          })();
+
+          const [enrichedItems, heroImage] = await Promise.all([
+            enrichedItemsPromise,
+            heroPromise,
+          ]);
+
+          return {
+            ...outfit,
+            imageUrl: heroImage || outfit.imageUrl || null,
+            itemLinks: enrichedItems.map(({ name, purchaseUrl }) => ({
+              name,
+              amazonUrl: purchaseUrl,
+            })),
+            itemDetails: enrichedItems,
+            shopAllUrl: createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`),
+          };
+        })
+      );
       
       // Log usage
       const responseTime = Date.now() - startTime;
