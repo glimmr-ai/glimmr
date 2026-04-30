@@ -13,6 +13,7 @@ interface InputProps {
   secureTextEntry?: boolean;
   keyboardType?: 'default' | 'email-address' | 'numeric';
   autoCapitalize?: 'none' | 'sentences' | 'words';
+  autoComplete?: 'email' | 'password' | 'new-password' | 'name' | 'off';
   optional?: boolean;
 }
 
@@ -27,6 +28,7 @@ export default function Input({
   secureTextEntry = false,
   keyboardType = 'default',
   autoCapitalize = 'sentences',
+  autoComplete,
   optional = false,
 }: InputProps) {
   const [focused, setFocused] = useState(false);
@@ -55,6 +57,7 @@ export default function Input({
         secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
         multiline={multiline}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

@@ -1,7 +1,10 @@
 import React, { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from '@/lib/theme';
+import { SHOW_MARBLE_BG } from '@/lib/config';
+
+const marbleBg = require('../../assets/images/vanity-bg2.png');
 
 type BackgroundVariant = 'ivory' | 'cream' | 'umber';
 
@@ -34,7 +37,7 @@ export default function Screen({
     </View>
   );
 
-  return (
+  const content = (
     <SafeAreaView style={[styles.safe, { backgroundColor: bg }]}>
       <KeyboardAvoidingView
         style={styles.flex}
@@ -54,11 +57,22 @@ export default function Screen({
       {footer}
     </SafeAreaView>
   );
+
+  if (SHOW_MARBLE_BG && background !== 'umber') {
+    return (
+      <ImageBackground source={marbleBg} style={styles.flex} imageStyle={styles.marbleImage}>
+        {content}
+      </ImageBackground>
+    );
+  }
+
+  return content;
 }
 
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
+    backgroundColor: 'transparent',
   },
   flex: {
     flex: 1,
@@ -71,5 +85,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+  },
+  marbleImage: {
+    opacity: 0.08,
   },
 });
