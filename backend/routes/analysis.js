@@ -2,13 +2,13 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
 import User from '../models/User.js';
 import SystemSettings from '../models/SystemSettings.js';
 import { analyzeStyleWithAI } from '../services/visionAnalysis.js';
 import { compressUploadedImages, generateImageHash, generateCacheKey } from '../utils/imageProcessor.js';
 import { getCachedAnalysis, setCachedAnalysis, checkRateLimit } from '../utils/cache.js';
+import { authenticate, optionalAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -42,66 +42,6 @@ const upload = multer({
   }
 });
 
-// Auth middleware with detailed logging
-const authenticate = async (req, res, next) => {
-  try {
-    const authHeader = req.headers.authorization;
-    
-    if (!authHeader) {
-      return res.status(401).json({
-        success: false,
-        message: 'No token provided'
-      });
-    }
-
-    // Extract token
-    const token = authHeader.replace('Bearer ', '');
-
-    // Check JWT_SECRET
-    if (!process.env.JWT_SECRET) {
-      return res.status(500).json({
-        success: false,
-        message: 'Server configuration error'
-      });
-    }
-
-    // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    
-    // Check if user ID exists in token
-    if (!decoded.id) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid token structure'
-      });
-    }
-
-    req.userId = decoded.id;
-    
-    next();
-  } catch (error) {
-    
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({
-        success: false,
-        message: 'Token expired. Please log in again.'
-      });
-    }
-    
-    if (error.name === 'JsonWebTokenError') {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid token'
-      });
-    }
-    
-    res.status(401).json({
-      success: false,
-      message: 'Authentication failed: ' + error.message
-    });
-  }
-};
-
 // GET /api/analysis/analyze - Get user's analysis history
 router.get('/analyze', authenticate, async (req, res) => {
   try {
@@ -129,8 +69,8 @@ router.get('/analyze', authenticate, async (req, res) => {
   }
 });
 
-// POST /api/analysis/analyze - Analyze uploaded photos
-router.post('/analyze', authenticate, upload.array('photos', 10), compressUploadedImages(1024, 85), async (req, res) => {
+// POST /api/analysis/analyze - Analyze uploaded photos (guests allowed)
+router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
@@ -139,149 +79,118 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       });
     }
 
-    // Check rate limit (user override > subscription tier > global default)
-    const user = await User.findById(req.userId);
-    let dailyLimit, windowSeconds, rateLimit = null;
-    
-    if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
-      // User-specific override (admin set)
-      dailyLimit = user.rateLimitOverride.dailyLimit;
-      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
-    } else if (user.subscription?.tier) {
-      // Subscription tier
-      const tierMap = {
-        'free': 'rate_limit_free_daily',
-        'premium': 'rate_limit_premium_daily',
-        'pro': 'rate_limit_pro_daily'
-      };
-      const settingKey = tierMap[user.subscription.tier] || 'rate_limit_free_daily';
-      dailyLimit = await SystemSettings.getSetting(settingKey, 10);
-      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
-    } else {
-      // Default to free tier
-      dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
-      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
-    }
-    
-    // Skip rate limit check for unlimited plans
-    if (dailyLimit === -1) {
-      console.log('✅ Unlimited plan - skipping rate limit');
-    } else {
-      rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
-      if (!rateLimit.allowed) {
-        return res.status(429).json({
-          success: false,
-          message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
-          data: {
-            limit: rateLimit.limit,
-            resetAt: rateLimit.resetAt
-          }
-        });
+    const isGuest = !req.userId;
+    let rateLimit = null;
+
+    if (!isGuest) {
+      // Check rate limit (user override > subscription tier > global default)
+      const user = await User.findById(req.userId);
+      let dailyLimit, windowSeconds;
+
+      if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
+        dailyLimit = user.rateLimitOverride.dailyLimit;
+        windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+      } else if (user.subscription?.tier) {
+        const tierMap = {
+          'free': 'rate_limit_free_daily',
+          'premium': 'rate_limit_premium_daily',
+          'pro': 'rate_limit_pro_daily'
+        };
+        const settingKey = tierMap[user.subscription.tier] || 'rate_limit_free_daily';
+        dailyLimit = await SystemSettings.getSetting(settingKey, 10);
+        windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+      } else {
+        dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
+        windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+      }
+
+      if (dailyLimit !== -1) {
+        rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
+        if (!rateLimit.allowed) {
+          return res.status(429).json({
+            success: false,
+            message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
+            data: { limit: rateLimit.limit, resetAt: rateLimit.resetAt }
+          });
+        }
       }
     }
 
-    // Get photo paths
     const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
 
-    // Generate cache key from image hashes
-    console.log('🔑 Generating cache key...');
     const imageHashes = await Promise.all(
       req.files.map(file => generateImageHash(file.path))
     );
     const cacheKey = generateCacheKey(imageHashes);
 
-    // Check cache first
     const cachedAnalysis = await getCachedAnalysis(cacheKey);
     if (cachedAnalysis) {
-      console.log('✅ Using cached analysis');
-      
-      // Create session with cached results
+      if (!isGuest) {
+        const session = new StyleSession({
+          userId: req.userId,
+          photos: photoPaths,
+          analysis: cachedAnalysis,
+          status: 'completed'
+        });
+        await session.save();
+        await User.findByIdAndUpdate(req.userId, {
+          $inc: { 'stats.totalSessions': 1, 'stats.totalPhotos': req.files.length },
+          $set: { 'stats.lastAnalysis': new Date() }
+        });
+        return res.status(201).json({
+          success: true,
+          data: {
+            sessionId: session._id,
+            analysis: cachedAnalysis,
+            cached: true,
+            guest: false,
+            compressionStats: req.compressionStats,
+            ...(rateLimit && { rateLimit: { remaining: rateLimit.remaining, limit: rateLimit.limit, resetAt: rateLimit.resetAt } })
+          }
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        data: { analysis: cachedAnalysis, cached: true, guest: true, compressionStats: req.compressionStats }
+      });
+    }
+
+    const analysis = await analyzeStyleWithAI(photoPaths, req.userId, null);
+
+    await setCachedAnalysis(cacheKey, analysis);
+
+    if (!isGuest) {
       const session = new StyleSession({
         userId: req.userId,
         photos: photoPaths,
-        analysis: cachedAnalysis,
+        analysis,
         status: 'completed'
       });
       await session.save();
-
-      // Update user stats
       await User.findByIdAndUpdate(req.userId, {
-        $inc: { 
-          'stats.totalSessions': 1,
-          'stats.totalPhotos': req.files.length
-        },
+        $inc: { 'stats.totalSessions': 1, 'stats.totalPhotos': req.files.length },
         $set: { 'stats.lastAnalysis': new Date() }
       });
-
       return res.status(201).json({
         success: true,
         data: {
           sessionId: session._id,
-          analysis: cachedAnalysis,
-          cached: true,
+          analysis,
+          cached: false,
+          guest: false,
           compressionStats: req.compressionStats,
-          ...(rateLimit && {
-            rateLimit: {
-              remaining: rateLimit.remaining,
-              limit: rateLimit.limit,
-              resetAt: rateLimit.resetAt
-            }
-          })
+          ...(rateLimit && { rateLimit: { remaining: rateLimit.remaining, limit: rateLimit.limit, resetAt: rateLimit.resetAt } })
         }
       });
     }
 
-    // Perform AI analysis with usage tracking
-    console.log('🤖 Starting AI style analysis...');
-    
-    // Create session first to get ID for tracking
-    const session = new StyleSession({
-      userId: req.userId,
-      photos: photoPaths,
-      analysis: {},
-      status: 'processing'
-    });
-    await session.save();
-    
-    // Perform analysis with tracking
-    const analysis = await analyzeStyleWithAI(photoPaths, req.userId, session._id);
-    console.log('✅ AI analysis complete');
-
-    // Cache the result
-    await setCachedAnalysis(cacheKey, analysis);
-
-    // Update session with results
-    session.analysis = analysis;
-    session.status = 'completed';
-    await session.save();
-
-    // Update user stats
-    await User.findByIdAndUpdate(req.userId, {
-      $inc: { 
-        'stats.totalSessions': 1,
-        'stats.totalPhotos': req.files.length
-      },
-      $set: { 'stats.lastAnalysis': new Date() }
-    });
-
     res.status(201).json({
       success: true,
-      data: {
-        sessionId: session._id,
-        analysis: session.analysis,
-        cached: false,
-        compressionStats: req.compressionStats,
-        ...(rateLimit && {
-          rateLimit: {
-            remaining: rateLimit.remaining,
-            limit: rateLimit.limit,
-            resetAt: rateLimit.resetAt
-          }
-        })
-      }
+      data: { analysis, cached: false, guest: true, compressionStats: req.compressionStats }
     });
   } catch (error) {
-    console.error(`[User: ${req.userId}] Analysis error:`, error);
+    console.error(`[User: ${req.userId ?? 'guest'}] Analysis error:`, error);
     res.status(500).json({
       success: false,
       message: 'Analysis failed: ' + error.message
