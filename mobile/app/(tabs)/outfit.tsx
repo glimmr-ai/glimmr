@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Menu } from 'lucide-react-native';
+import { router, useFocusEffect } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
 import Card from '@/components/ui/Card';
@@ -9,7 +11,9 @@ import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
-import { colors, featureAccent, radius, spacing } from '@/lib/theme';
+import { analyzeOutfit, ApiError } from '@/lib/api';
+import { saveGuestResult } from '@/lib/guestStorage';
+import { colors, radius, spacing } from '@/lib/theme';
 
 const OCCASIONS = ['Wedding', 'Festival', 'Casual', 'Work', 'Party', 'Date', 'Other'] as const;
 type Occasion = typeof OCCASIONS[number];
@@ -17,9 +21,60 @@ type Occasion = typeof OCCASIONS[number];
 export default function OutfitScreen() {
   const [photoUri, setPhotoUri] = useState<string | undefined>();
   const [occasion, setOccasion] = useState<Occasion | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [userInitial, setUserInitial] = useState('G');
 
-  function handleAnalyze() {
-    // POST /analysis/analyze with photo + occasion + clothingPreference from AsyncStorage
+  useFocusEffect(
+    useCallback(() => {
+      AsyncStorage.getItem('glimmr_user').then(raw => {
+        if (raw) {
+          const u = JSON.parse(raw);
+          setUserInitial(u.name?.[0]?.toUpperCase() ?? 'G');
+        } else {
+          setUserInitial('G');
+        }
+      });
+    }, [])
+  );
+
+  async function handleAnalyze() {
+    if (!photoUri) return;
+    setLoading(true);
+    try {
+      const res = await analyzeOutfit(photoUri, occasion ?? undefined);
+      const { analysis, sessionId, guest } = res.data;
+
+      if (guest) {
+        const saved = await saveGuestResult(analysis, occasion ?? undefined);
+        await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify({
+          analysis,
+          guestResultId: saved.id,
+          occasion,
+          guest: true,
+        }));
+      } else {
+        await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify({
+          analysis,
+          sessionId,
+          occasion,
+          guest: false,
+        }));
+      }
+
+      router.push('/outfit-results');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        Alert.alert(
+          'Daily limit reached',
+          err.message,
+          [{ text: 'OK' }]
+        );
+      } else {
+        Alert.alert('Something went wrong', 'Could not analyze your photo. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -28,9 +83,11 @@ export default function OutfitScreen() {
         variant="wordmark"
         leftAction={{ icon: Menu, onPress: () => {} }}
         rightAction={
-          <View style={s.avatar}>
-            <Text variant="caption" color="textInverse">P</Text>
-          </View>
+          <Pressable onPress={() => router.push('/profile')} hitSlop={8}>
+            <View style={s.avatar}>
+              <Text variant="caption" color="textInverse">{userInitial}</Text>
+            </View>
+          </Pressable>
         }
       />
 
@@ -72,12 +129,12 @@ export default function OutfitScreen() {
 
       <View style={s.section}>
         <Button
-          label="Analyze my look"
+          label={loading ? 'Analyzing…' : 'Analyze my look'}
           onPress={handleAnalyze}
-          disabled={!photoUri}
+          disabled={!photoUri || loading}
         />
         <Text variant="caption" color="textMuted" align="center">
-          3 free analyses remaining today
+          Free to use — sign in to save your history
         </Text>
       </View>
 
