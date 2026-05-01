@@ -8,6 +8,7 @@ import TopBar from '@/components/ui/TopBar';
 import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import AuthGate from '@/components/ui/AuthGate';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import { featureAccent, spacing } from '@/lib/theme';
 
 export default function HairdoScreen() {
@@ -24,7 +25,7 @@ export default function HairdoScreen() {
   if (!isLoggedIn) {
     return (
       <Screen padded={false}>
-        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} />
+        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
         <AuthGate feature="hairdo" accent={accent} />
       </Screen>
     );
@@ -32,7 +33,7 @@ export default function HairdoScreen() {
 
   return (
     <Screen padded={false}>
-      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} />
+      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
       <View style={s.comingSoon}>
         <View style={[s.icon, { backgroundColor: accent + '22' }]}>
           <Scissors size={36} color={accent} strokeWidth={1.5} />

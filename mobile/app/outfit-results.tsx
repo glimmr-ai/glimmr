@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import Card from '@/components/ui/Card';
 import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
@@ -105,7 +106,7 @@ export default function OutfitResultsScreen() {
   if (!result) {
     return (
       <Screen padded>
-        <TopBar variant="wordmark" leftAction={{ icon: ChevronLeft, onPress: () => router.back() }} />
+        <TopBar variant="wordmark" leftAction={{ icon: ChevronLeft, onPress: () => router.back() }} rightAction={<ProfileAvatarButton />} />
         <View style={s.center}>
           <ActivityIndicator color={accent} />
         </View>
@@ -137,6 +138,7 @@ export default function OutfitResultsScreen() {
       <TopBar
         variant="wordmark"
         leftAction={{ icon: ChevronLeft, onPress: () => router.back() }}
+        rightAction={<ProfileAvatarButton />}
       />
 
       {/* Header */}

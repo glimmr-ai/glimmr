@@ -13,6 +13,7 @@ import Input from '@/components/ui/Input';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import MultiPhotoUploadArea from '@/components/ui/MultiPhotoUploadArea';
 import AuthGate from '@/components/ui/AuthGate';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import { analyzeHenna, ApiError, getMyHennaDesigns, HennaDesignListItem } from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
@@ -215,7 +216,7 @@ export default function HennaScreen() {
   if (!isLoggedIn) {
     return (
       <Screen padded={false}>
-        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} />
+        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
         <AuthGate feature="henna" accent={accent} />
       </Screen>
     );
@@ -223,7 +224,7 @@ export default function HennaScreen() {
 
   return (
     <Screen scroll padded={false}>
-      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} />
+      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
 
       <View style={s.section}>
         <Heading level={1}>Henna designs</Heading>

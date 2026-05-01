@@ -9,6 +9,7 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Chip from '@/components/ui/Chip';
 import Button from '@/components/ui/Button';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import { ApiError, getHennaDesign, HennaDIYTutorial } from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
@@ -47,6 +48,7 @@ export default function HennaTutorialScreen() {
       <TopBar
         variant="wordmark"
         leftAction={{ icon: ChevronLeft, onPress: () => router.back() }}
+        rightAction={<ProfileAvatarButton />}
       />
 
       <View style={s.header}>

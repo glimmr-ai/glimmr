@@ -1,7 +1,7 @@
-import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 import { Menu } from 'lucide-react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
@@ -10,6 +10,7 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import { analyzeOutfit, ApiError } from '@/lib/api';
 import { saveGuestResult } from '@/lib/guestStorage';
 import { colors, radius, spacing } from '@/lib/theme';
@@ -17,20 +18,6 @@ import { colors, radius, spacing } from '@/lib/theme';
 export default function OutfitScreen() {
   const [photoUri, setPhotoUri] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
-  const [userInitial, setUserInitial] = useState('G');
-
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem('glimmr_user').then(raw => {
-        if (raw) {
-          const u = JSON.parse(raw);
-          setUserInitial(u.name?.[0]?.toUpperCase() ?? 'G');
-        } else {
-          setUserInitial('G');
-        }
-      });
-    }, [])
-  );
 
   async function handleAnalyze() {
     if (!photoUri) return;
@@ -75,13 +62,7 @@ export default function OutfitScreen() {
       <TopBar
         variant="wordmark"
         leftAction={{ icon: Menu, onPress: () => {} }}
-        rightAction={
-          <Pressable onPress={() => router.push('/profile')} hitSlop={8}>
-            <View style={s.avatar}>
-              <Text variant="caption" color="textInverse">{userInitial}</Text>
-            </View>
-          </Pressable>
-        }
+        rightAction={<ProfileAvatarButton />}
       />
 
       <View style={s.section}>
@@ -138,14 +119,6 @@ const s = StyleSheet.create({
   },
   gap: {
     height: spacing.xs,
-  },
-  avatar: {
-    width: spacing.xl,
-    height: spacing.xl,
-    borderRadius: radius.pill,
-    backgroundColor: colors.deepUmber,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   trendingRow: {
     flexDirection: 'row',

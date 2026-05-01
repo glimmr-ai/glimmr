@@ -33,6 +33,7 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Chip from '@/components/ui/Chip';
 import Button from '@/components/ui/Button';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import {
   ApiError,
   customizeHennaDesign,
@@ -177,6 +178,7 @@ export default function HennaResultsScreen() {
       <TopBar
         variant="wordmark"
         leftAction={{ icon: ChevronLeft, onPress: () => router.back() }}
+        rightAction={<ProfileAvatarButton />}
       />
 
       <View style={s.header}>

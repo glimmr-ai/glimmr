@@ -376,6 +376,74 @@ export async function getMyHennaDesigns(): Promise<MyHennaDesignsResponse> {
   };
 }
 
+export interface NailDesignListItem {
+  _id: string;
+  createdAt: string;
+  title: string;
+  primaryImage: string | null;
+  nailShape?: string;
+  nailLength?: string;
+  designStyle?: string;
+  style?: string;
+  designCount: number;
+}
+
+export interface MyNailDesignsResponse {
+  success: boolean;
+  data: { designs: NailDesignListItem[] };
+}
+
+export async function getMyNailDesigns(): Promise<MyNailDesignsResponse> {
+  const res = await request<MyNailDesignsResponse>('/api/nails/my-designs');
+  return {
+    ...res,
+    data: {
+      designs: (res.data.designs ?? []).map(d => ({
+        ...d,
+        primaryImage: rewriteLocalhost(d.primaryImage) ?? null,
+      })),
+    },
+  };
+}
+
+export interface StyleSessionListItem {
+  _id: string;
+  createdAt: string;
+  status?: string;
+  analysis?: {
+    confidence?: number;
+    styleProfile?: string;
+    dominantColors?: string[];
+    colorPalette?: string[];
+  };
+  photos?: string[];
+}
+
+export interface MyStyleSessionsResponse {
+  success: boolean;
+  data: { sessions: StyleSessionListItem[] };
+}
+
+function absolutizeUploadPath(p: string | null | undefined): string | null {
+  if (!p) return null;
+  if (/^https?:\/\//.test(p)) return rewriteLocalhost(p) ?? null;
+  if (p.startsWith('/uploads/')) return `${API_BASE_URL}${p}`;
+  return p;
+}
+
+export async function getMyStyleSessions(): Promise<MyStyleSessionsResponse> {
+  const res = await request<MyStyleSessionsResponse>('/api/user/sessions');
+  return {
+    ...res,
+    data: {
+      sessions: (res.data.sessions ?? []).map(s => ({
+        ...s,
+        photos: s.photos?.map(p => absolutizeUploadPath(p) ?? '').filter(Boolean),
+      })),
+    },
+  };
+}
+
 export interface HennaCustomization {
   zones: { [zoneId: string]: string[] };
   density: string;

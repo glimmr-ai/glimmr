@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Menu } from 'lucide-react-native';
@@ -12,8 +12,9 @@ import Chip from '@/components/ui/Chip';
 import Input from '@/components/ui/Input';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import AuthGate from '@/components/ui/AuthGate';
-import { analyzeNails, ApiError } from '@/lib/api';
-import { featureAccent, spacing } from '@/lib/theme';
+import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
+import { analyzeNails, ApiError, getMyNailDesigns, NailDesignListItem } from '@/lib/api';
+import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
 const SHAPES = ['Square', 'Round', 'Oval', 'Almond', 'Stiletto', 'Coffin'] as const;
 const LENGTHS = ['Short', 'Medium', 'Long'] as const;
@@ -27,10 +28,19 @@ export default function NailsScreen() {
   const [shape, setShape] = useState<Shape | null>(null);
   const [length, setLength] = useState<Length | null>(null);
   const [loading, setLoading] = useState(false);
+  const [recentDesigns, setRecentDesigns] = useState<NailDesignListItem[]>([]);
 
   useFocusEffect(
     useCallback(() => {
-      AsyncStorage.getItem('glimmr_token').then(token => setIsLoggedIn(!!token));
+      AsyncStorage.getItem('glimmr_token').then(token => {
+        const loggedIn = !!token;
+        setIsLoggedIn(loggedIn);
+        if (loggedIn) {
+          getMyNailDesigns()
+            .then(res => setRecentDesigns(res.data.designs ?? []))
+            .catch(() => {});
+        }
+      });
     }, [])
   );
 
@@ -59,7 +69,7 @@ export default function NailsScreen() {
   if (!isLoggedIn) {
     return (
       <Screen padded={false}>
-        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} />
+        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
         <AuthGate feature="nail art" accent={accent} />
       </Screen>
     );
@@ -67,7 +77,7 @@ export default function NailsScreen() {
 
   return (
     <Screen scroll padded={false}>
-      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} />
+      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
 
       <View style={s.section}>
         <Heading level={1}>Nail art</Heading>
@@ -75,6 +85,32 @@ export default function NailsScreen() {
           Describe your ideal nails and we'll generate designs
         </Text>
       </View>
+
+      {recentDesigns.length > 0 && (
+        <View style={s.section}>
+          <Text variant="label" color="softUmber">Your designs</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.recentScroll}
+          >
+            {recentDesigns.map(d => (
+              <Pressable
+                key={d._id}
+                onPress={() => Alert.alert('Coming soon', 'Nails results screen is on the way.')}
+                style={({ pressed }) => [s.recentThumb, pressed && { opacity: 0.85 }]}
+              >
+                {d.primaryImage ? (
+                  <Image source={{ uri: d.primaryImage }} style={s.recentImage} resizeMode="cover" />
+                ) : (
+                  <View style={[s.recentImage, { backgroundColor: colors.warmBeige }]} />
+                )}
+                <Text variant="caption" numberOfLines={2}>{d.title}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       <View style={s.section}>
         <Input
@@ -138,6 +174,21 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     paddingVertical: spacing.xs,
+  },
+  recentScroll: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  recentThumb: {
+    width: 120,
+    gap: spacing.xs,
+  },
+  recentImage: {
+    width: 120,
+    height: 120,
+    borderRadius: radius.lg,
+    backgroundColor: colors.warmBeige,
   },
   bottomPad: {
     height: spacing.xl,
