@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Menu } from 'lucide-react-native';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,18 +9,13 @@ import Card from '@/components/ui/Card';
 import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
-import Chip from '@/components/ui/Chip';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import { analyzeOutfit, ApiError } from '@/lib/api';
 import { saveGuestResult } from '@/lib/guestStorage';
 import { colors, radius, spacing } from '@/lib/theme';
 
-const OCCASIONS = ['Wedding', 'Festival', 'Casual', 'Work', 'Party', 'Date', 'Other'] as const;
-type Occasion = typeof OCCASIONS[number];
-
 export default function OutfitScreen() {
   const [photoUri, setPhotoUri] = useState<string | undefined>();
-  const [occasion, setOccasion] = useState<Occasion | null>(null);
   const [loading, setLoading] = useState(false);
   const [userInitial, setUserInitial] = useState('G');
 
@@ -41,22 +36,20 @@ export default function OutfitScreen() {
     if (!photoUri) return;
     setLoading(true);
     try {
-      const res = await analyzeOutfit(photoUri, occasion ?? undefined);
+      const res = await analyzeOutfit(photoUri);
       const { analysis, sessionId, guest } = res.data;
 
       if (guest) {
-        const saved = await saveGuestResult(analysis, occasion ?? undefined);
+        const saved = await saveGuestResult(analysis);
         await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify({
           analysis,
           guestResultId: saved.id,
-          occasion,
           guest: true,
         }));
       } else {
         await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify({
           analysis,
           sessionId,
-          occasion,
           guest: false,
         }));
       }
@@ -109,25 +102,6 @@ export default function OutfitScreen() {
       </View>
 
       <View style={s.section}>
-        <Text variant="label" color="softUmber">Occasion</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.chipsRow}
-        >
-          {OCCASIONS.map((o) => (
-            <Chip
-              key={o}
-              label={o}
-              selected={occasion === o}
-              onPress={() => setOccasion(prev => (prev === o ? null : o))}
-              feature="outfit"
-            />
-          ))}
-        </ScrollView>
-      </View>
-
-      <View style={s.section}>
         <Button
           label={loading ? 'Analyzing…' : 'Analyze my look'}
           onPress={handleAnalyze}
@@ -172,11 +146,6 @@ const s = StyleSheet.create({
     backgroundColor: colors.deepUmber,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chipsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
   },
   trendingRow: {
     flexDirection: 'row',

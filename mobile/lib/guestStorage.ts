@@ -7,19 +7,14 @@ const MAX_RESULTS = 20;
 export interface GuestResult {
   id: string;
   analysis: StyleAnalysis;
-  occasion?: string;
   createdAt: string;
 }
 
-export async function saveGuestResult(
-  analysis: StyleAnalysis,
-  occasion?: string
-): Promise<GuestResult> {
+export async function saveGuestResult(analysis: StyleAnalysis): Promise<GuestResult> {
   const existing = await getGuestResults();
   const entry: GuestResult = {
     id: Date.now().toString(),
     analysis,
-    occasion,
     createdAt: new Date().toISOString(),
   };
   const updated = [entry, ...existing].slice(0, MAX_RESULTS);

@@ -1,8 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ChevronLeft, LogIn, ShoppingBag } from 'lucide-react-native';
+import {
+  Check,
+  ChevronLeft,
+  Eye,
+  Gem,
+  Glasses,
+  Heart,
+  LogIn,
+  Scissors,
+  ShoppingBag,
+  Sparkles,
+  X,
+} from 'lucide-react-native';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
 import Card from '@/components/ui/Card';
@@ -10,8 +31,17 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';
-import { generateRecommendations, OutfitRecommendation, StyleAnalysis } from '@/lib/api';
+import {
+  generateRecommendations,
+  HairSuit,
+  OutfitRecommendation,
+  ProductSuit,
+  StyleAnalysis,
+  StyleTips,
+} from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
+
+type ResultsTab = 'looks' | 'tips';
 
 interface PendingResult {
   analysis: StyleAnalysis;
@@ -19,6 +49,14 @@ interface PendingResult {
   guestResultId?: string;
   occasion?: string;
   guest: boolean;
+  outfits?: OutfitRecommendation[];
+}
+
+function truncateToSentences(text: string, max: number): string {
+  if (!text) return text;
+  const matches = text.match(/[^.!?]+[.!?]+\s*/g);
+  if (!matches || matches.length <= max) return text.trim();
+  return matches.slice(0, max).join('').trim();
 }
 
 export default function OutfitResultsScreen() {
@@ -26,26 +64,35 @@ export default function OutfitResultsScreen() {
   const [outfits, setOutfits] = useState<OutfitRecommendation[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState<ResultsTab>('looks');
 
   useEffect(() => {
     AsyncStorage.getItem('glimmr_pending_result').then(raw => {
       if (!raw) return;
       const parsed: PendingResult = JSON.parse(raw);
       setResult(parsed);
-      AsyncStorage.removeItem('glimmr_pending_result');
 
-      if (!parsed.guest && parsed.sessionId) {
-        fetchRecommendations(parsed.sessionId);
+      if (parsed.outfits && parsed.outfits.length > 0) {
+        console.log('[outfit-results] using cached outfits, count:', parsed.outfits.length,
+          'with imageUrl:', parsed.outfits.filter(o => o.imageUrl).length);
+        setOutfits(parsed.outfits);
+      } else if (!parsed.guest && parsed.sessionId) {
+        fetchRecommendations(parsed.sessionId, parsed);
       }
     });
   }, []);
 
-  async function fetchRecommendations(sessionId: string) {
+  async function fetchRecommendations(sessionId: string, base?: PendingResult) {
     setLoading(true);
     setError('');
     try {
       const res = await generateRecommendations(sessionId);
-      setOutfits(res.data.session.recommendations?.outfits ?? []);
+      const fetched = res.data.session.recommendations?.outfits ?? [];
+      console.log('[outfit-results] fetched outfits, count:', fetched.length,
+        'with imageUrl:', fetched.filter(o => o.imageUrl).length);
+      setOutfits(fetched);
+      const merged: PendingResult = { ...(base ?? result!), outfits: fetched };
+      await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify(merged));
     } catch {
       setError('Could not load recommendations. Tap to retry.');
     } finally {
@@ -98,7 +145,9 @@ export default function OutfitResultsScreen() {
           {result.occasion ? result.occasion.toLowerCase() : 'outfit'} · {profile}
         </Text>
         <Heading level={1}>
-          {loading
+          {activeTab === 'tips'
+            ? 'Your style tips'
+            : loading
             ? 'Finding your looks…'
             : count > 0
             ? `${count} look${count === 1 ? '' : 's'} for you`
@@ -108,55 +157,313 @@ export default function OutfitResultsScreen() {
         </Heading>
       </View>
 
-      {/* Loading */}
-      {loading && (
-        <View style={s.loadingBox}>
-          <ActivityIndicator size="large" color={accent} />
-          <Text variant="body" color="textSecondary" align="center">
-            Our AI is curating outfits just for you…
-          </Text>
-          <Text variant="caption" color="textMuted" align="center">
-            This takes 20–40 seconds
-          </Text>
-        </View>
-      )}
+      {/* Tabs */}
+      <View style={s.pillsRow}>
+        <TabPill
+          label="Looks for you"
+          selected={activeTab === 'looks'}
+          onPress={() => setActiveTab('looks')}
+          accent={accent}
+        />
+        <TabPill
+          label="Style Tips"
+          selected={activeTab === 'tips'}
+          onPress={() => setActiveTab('tips')}
+          accent={accent}
+        />
+      </View>
 
-      {/* Error / retry */}
-      {!loading && error ? (
-        <View style={s.section}>
-          <Text variant="body" color="textSecondary" align="center">{error}</Text>
-          {result.sessionId && (
-            <Button label="Retry" variant="secondary"
-              onPress={() => fetchRecommendations(result.sessionId!)} />
+      {/* Looks tab */}
+      {activeTab === 'looks' && (
+        <>
+          {loading && (
+            <View style={s.loadingBox}>
+              <ActivityIndicator size="large" color={accent} />
+              <Text variant="body" color="textSecondary" align="center">
+                Our AI is curating outfits just for you…
+              </Text>
+              <Text variant="caption" color="textMuted" align="center">
+                This takes 20–40 seconds
+              </Text>
+            </View>
           )}
-        </View>
-      ) : null}
 
-      {/* Outfit cards */}
-      {!loading && outfits.length > 0 && (
-        <View style={s.cardList}>
-          {outfits.map((outfit, i) => (
-            <OutfitCard key={outfit.id ?? i} outfit={outfit} accent={accent} />
-          ))}
-        </View>
+          {!loading && error ? (
+            <View style={s.section}>
+              <Text variant="body" color="textSecondary" align="center">{error}</Text>
+              {result.sessionId && (
+                <Button label="Retry" variant="secondary"
+                  onPress={() => fetchRecommendations(result.sessionId!)} />
+              )}
+            </View>
+          ) : null}
+
+          {!loading && outfits.length > 0 && (
+            <View style={s.cardList}>
+              {outfits.map((outfit, i) => (
+                <OutfitCard key={outfit.id ?? i} outfit={outfit} accent={accent} />
+              ))}
+            </View>
+          )}
+
+          {result.guest && !loading && (
+            <GuestAnalysis analysis={result.analysis} accent={accent} />
+          )}
+
+          {!result.guest && !loading && outfits.length === 0 && !error && (
+            <View style={s.section}>
+              <Text variant="body" color="textSecondary" align="center">
+                No looks generated yet.
+              </Text>
+            </View>
+          )}
+        </>
       )}
 
-      {/* Guest — show style analysis instead */}
-      {result.guest && !loading && (
-        <GuestAnalysis analysis={result.analysis} accent={accent} />
-      )}
-
-      {/* Signed in but no outfits yet (unlikely but safe) */}
-      {!result.guest && !loading && outfits.length === 0 && !error && (
-        <View style={s.section}>
-          <Text variant="body" color="textSecondary" align="center">
-            No looks generated yet.
-          </Text>
-        </View>
+      {/* Style Tips tab */}
+      {activeTab === 'tips' && (
+        result.analysis.styleTips
+          ? <StyleTipsSections styleTips={result.analysis.styleTips} accent={accent} />
+          : <View style={s.tipsEmpty}>
+              <Text variant="body" color="textSecondary" align="center">
+                Style tips not available for this analysis.
+              </Text>
+            </View>
       )}
 
       <View style={s.bottomPad} />
     </Screen>
+  );
+}
+
+type LucideIcon = React.ComponentType<{ size?: number; color?: string }>;
+
+function StyleTipsSections({ styleTips, accent }: { styleTips: StyleTips; accent: string }) {
+  const [hairLightboxUri, setHairLightboxUri] = useState<string | null>(null);
+
+  return (
+    <View style={s.cardList}>
+      {styleTips.hairstyle && (
+        <TipSection
+          title="Hairstyle"
+          icon={Scissors}
+          accent={accent}
+          why={styleTips.hairstyle.why}
+          suits={styleTips.hairstyle.suits}
+          avoid={styleTips.hairstyle.avoid}
+          onHairCardPress={(uri) => setHairLightboxUri(uri)}
+        />
+      )}
+
+      {styleTips.eyewear && (
+        <TipSection
+          title="Eyewear"
+          icon={Glasses}
+          accent={accent}
+          why={styleTips.eyewear.why}
+          suits={styleTips.eyewear.suits}
+          avoid={styleTips.eyewear.avoid}
+        />
+      )}
+
+      {styleTips.jewelry && (
+        <TipSection
+          title="Jewelry"
+          icon={Gem}
+          accent={accent}
+          why={styleTips.jewelry.why}
+          suits={styleTips.jewelry.suits}
+          avoid={styleTips.jewelry.avoid}
+        />
+      )}
+
+      {styleTips.makeup?.complexion ? (
+        <Card variant="default" padded>
+          <View style={s.tipSectionHeader}>
+            <Sparkles size={24} color={accent} />
+            <Heading level={3}>Complexion</Heading>
+          </View>
+          <Text variant="bodySmall" color="textSecondary" style={s.tipWhy}>
+            {styleTips.makeup.complexion}
+          </Text>
+        </Card>
+      ) : null}
+
+      {styleTips.makeup?.lips && (
+        <TipSection
+          title="Lip colors"
+          icon={Heart}
+          accent={accent}
+          why={styleTips.makeup.lips.why}
+          suits={styleTips.makeup.lips.suits}
+          avoid={styleTips.makeup.lips.avoid}
+        />
+      )}
+
+      {styleTips.makeup?.eyes && (
+        <TipSection
+          title="Eye makeup"
+          icon={Eye}
+          accent={accent}
+          why={styleTips.makeup.eyes.why}
+          suits={styleTips.makeup.eyes.suits}
+          avoid={styleTips.makeup.eyes.avoid}
+        />
+      )}
+
+      <Modal
+        visible={!!hairLightboxUri}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setHairLightboxUri(null)}
+      >
+        <Pressable style={s.lightboxBackdrop} onPress={() => setHairLightboxUri(null)}>
+          {hairLightboxUri ? (
+            <Image source={{ uri: hairLightboxUri }} style={s.lightboxImage} resizeMode="contain" />
+          ) : null}
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+function TipSection({
+  title,
+  icon: Icon,
+  accent,
+  why,
+  suits,
+  avoid,
+  onHairCardPress,
+}: {
+  title: string;
+  icon: LucideIcon;
+  accent: string;
+  why?: string;
+  suits: Array<HairSuit | ProductSuit>;
+  avoid: string[];
+  onHairCardPress?: (uri: string) => void;
+}) {
+  const hasSuits = suits && suits.length > 0;
+  const hasAvoid = avoid && avoid.length > 0;
+  if (!hasSuits && !hasAvoid) return null;
+
+  return (
+    <Card variant="default" padded>
+      <View style={s.tipSectionHeader}>
+        <Icon size={24} color={accent} />
+        <Heading level={3}>{title}</Heading>
+      </View>
+
+      {why ? (
+        <Text variant="bodySmall" color="textSecondary" style={s.tipWhy}>
+          {why}
+        </Text>
+      ) : null}
+
+      {hasSuits && (
+        <View style={s.tipSubsection}>
+          <View style={s.tipSubheadRow}>
+            <Check size={14} color={accent} />
+            <Text variant="label" color="softUmber">Works for you</Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.tipCardsRow}
+          >
+            {suits.map((suit, i) => (
+              <TipCard
+                key={i}
+                suit={suit}
+                onHairPress={onHairCardPress}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {hasAvoid && (
+        <View style={s.tipSubsection}>
+          <View style={s.tipSubheadRow}>
+            <X size={14} color={colors.dangerMuted} />
+            <Text variant="label" color="softUmber">Avoid</Text>
+          </View>
+          <View style={s.avoidList}>
+            {avoid.map((item, i) => (
+              <View key={i} style={s.avoidRow}>
+                <View style={s.avoidDot} />
+                <Text variant="body" color="textSecondary" style={s.avoidText}>
+                  {item}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function TipCard({
+  suit,
+  onHairPress,
+}: {
+  suit: HairSuit | ProductSuit;
+  onHairPress?: (uri: string) => void;
+}) {
+  const purchaseUrl = (suit as ProductSuit).purchaseUrl;
+
+  function handlePress() {
+    if (purchaseUrl) {
+      Linking.openURL(purchaseUrl);
+    } else if (suit.imageUrl && onHairPress) {
+      onHairPress(suit.imageUrl);
+    }
+  }
+
+  return (
+    <Pressable onPress={handlePress} style={s.tipCard}>
+      {suit.imageUrl ? (
+        <Image source={{ uri: suit.imageUrl }} style={s.tipCardImage} resizeMode="cover" />
+      ) : (
+        <View style={[s.tipCardImage, s.tipCardPlaceholder]} />
+      )}
+      <Text variant="bodySmall" numberOfLines={2} style={s.tipCardLabel}>
+        {suit.text}
+      </Text>
+    </Pressable>
+  );
+}
+
+function TabPill({
+  label,
+  selected,
+  onPress,
+  accent,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  accent: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        s.pill,
+        selected
+          ? { borderColor: accent, backgroundColor: accent + '14' }
+          : { borderColor: colors.borderSoft, backgroundColor: 'transparent' },
+      ]}
+    >
+      <Text
+        variant="bodyMedium"
+        style={selected ? { color: accent } : { color: colors.textSecondary }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -178,7 +485,7 @@ function OutfitCard({ outfit, accent }: { outfit: OutfitRecommendation; accent: 
       <View style={s.outfitBody}>
         <Heading level={3}>{outfit.name}</Heading>
 
-        <Text variant="body" color="textSecondary">{outfit.description}</Text>
+        <Text variant="body" color="textSecondary">{truncateToSentences(outfit.description, 2)}</Text>
 
         {/* Tags */}
         <View style={s.tags}>
@@ -280,6 +587,93 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     alignItems: 'center',
     gap: spacing.md,
+  },
+  pillsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  pill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  tipsEmpty: {
+    paddingVertical: spacing.xxxl,
+    paddingHorizontal: spacing.xl,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  tipSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  tipWhy: {
+    fontStyle: 'italic',
+    marginTop: spacing.xs,
+  },
+  tipSubsection: {
+    marginTop: spacing.md,
+    gap: spacing.sm,
+  },
+  tipSubheadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  tipCardsRow: {
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  tipCard: {
+    width: 140,
+    gap: spacing.xs,
+  },
+  tipCardImage: {
+    width: 140,
+    height: 140,
+    borderRadius: radius.lg,
+    backgroundColor: colors.warmBeige,
+  },
+  tipCardPlaceholder: {
+    backgroundColor: colors.warmBeige,
+  },
+  tipCardLabel: {
+    paddingHorizontal: spacing.xs,
+  },
+  avoidList: {
+    gap: spacing.xs,
+  },
+  avoidRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  avoidDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radius.pill,
+    marginTop: 9,
+    backgroundColor: colors.dangerMuted,
+  },
+  avoidText: {
+    flex: 1,
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  lightboxImage: {
+    width: '100%',
+    height: '100%',
   },
   section: {
     paddingHorizontal: spacing.lg,

@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing } from '@/lib/theme';
 import { SHOW_MARBLE_BG } from '@/lib/config';
 
-const marbleBg = require('../../assets/images/vanity-bg2.png');
+const marbleBg = require('../../assets/images/vanity-bg.jpg');
 
 type BackgroundVariant = 'ivory' | 'cream' | 'umber';
 
@@ -29,7 +29,8 @@ export default function Screen({
   padded = true,
   footer,
 }: ScreenProps) {
-  const bg = backgroundMap[background];
+  const showMarble = SHOW_MARBLE_BG && background !== 'umber';
+  const bg = showMarble ? 'transparent' : backgroundMap[background];
 
   const inner = (
     <View style={[styles.inner, padded && styles.padded]}>
@@ -58,9 +59,9 @@ export default function Screen({
     </SafeAreaView>
   );
 
-  if (SHOW_MARBLE_BG && background !== 'umber') {
+  if (showMarble) {
     return (
-      <ImageBackground source={marbleBg} style={styles.flex} imageStyle={styles.marbleImage}>
+      <ImageBackground source={marbleBg} style={styles.flex} resizeMode="cover">
         {content}
       </ImageBackground>
     );
@@ -85,8 +86,5 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-  },
-  marbleImage: {
-    opacity: 0.08,
   },
 });
