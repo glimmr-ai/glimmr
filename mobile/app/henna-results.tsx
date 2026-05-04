@@ -47,6 +47,23 @@ import {
 } from '@/lib/api';
 import { colors, featureAccent, radius, spacing, typography } from '@/lib/theme';
 
+function truncateToSentences(text: string | undefined | null, max: number): string {
+  if (!text) return '';
+  const matches = text.match(/[^.!?]+[.!?]+\s*/g);
+  if (!matches || matches.length <= max) return text.trim();
+  return matches.slice(0, max).join('').trim();
+}
+
+function dedupeByImageUrl<T extends { imageUrl?: string | null }>(designs: T[]): T[] {
+  const seen = new Set<string>();
+  return designs.filter(d => {
+    if (!d.imageUrl) return true;
+    if (seen.has(d.imageUrl)) return false;
+    seen.add(d.imageUrl);
+    return true;
+  });
+}
+
 const DENSITY_OPTIONS = [
   { value: 'minimal', label: 'Minimal' },
   { value: 'moderate', label: 'Moderate' },
@@ -91,7 +108,7 @@ export default function HennaResultsScreen() {
     setError('');
     try {
       const res = await getHennaDesign(id);
-      setDesigns(res.data.suggestedDesigns ?? []);
+      setDesigns(dedupeByImageUrl(res.data.suggestedDesigns ?? []));
       setTutorial(res.data.diyTutorial ?? null);
       setArtists(res.data.artistRecommendations ?? []);
     } catch (err) {
@@ -390,7 +407,7 @@ function HeroDesignCard({
 
       <View style={s.cardBody}>
         <Heading level={3}>{design.title}</Heading>
-        <Text variant="body" color="textSecondary">{design.description}</Text>
+        <Text variant="body" color="textSecondary">{truncateToSentences(design.description, 2)}</Text>
 
         <View style={s.tags}>
           {design.bodyPart ? (

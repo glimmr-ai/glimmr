@@ -220,6 +220,22 @@ export async function generateRecommendations(sessionId: string): Promise<Recomm
   });
 }
 
+export interface GetRecommendationsResponse {
+  success: boolean;
+  data: {
+    recommendations?: {
+      outfits?: OutfitRecommendation[];
+      products?: unknown[];
+      generatedAt?: string;
+    };
+  };
+}
+
+// GET (fast — reads from DB, no AI). Use this when revisiting a saved session.
+export async function getRecommendations(sessionId: string): Promise<GetRecommendationsResponse> {
+  return request<GetRecommendationsResponse>(`/api/recommendations/${sessionId}`);
+}
+
 export interface HennaAnalyzeOptions {
   occasion?: string;
   coverage?: string;

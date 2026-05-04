@@ -34,6 +34,7 @@ import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';
 import {
   generateRecommendations,
+  getRecommendations,
   HairSuit,
   OutfitRecommendation,
   ProductSuit,
@@ -53,11 +54,33 @@ interface PendingResult {
   outfits?: OutfitRecommendation[];
 }
 
-function truncateToSentences(text: string, max: number): string {
-  if (!text) return text;
-  const matches = text.match(/[^.!?]+[.!?]+\s*/g);
-  if (!matches || matches.length <= max) return text.trim();
-  return matches.slice(0, max).join('').trim();
+function truncateToSentences(text: string, maxSentences = 1, maxChars = 140): string {
+  if (!text) return '';
+  const trimmed = text.trim();
+  // Match sentences ending with . ! ? (followed by whitespace or end-of-string).
+  const matches = trimmed.match(/[^.!?\n]+[.!?](?:\s+|$)/g);
+  let out: string;
+  if (!matches || matches.length <= maxSentences) {
+    out = trimmed;
+  } else {
+    out = matches.slice(0, maxSentences).join('').trim();
+  }
+  if (out.length > maxChars) {
+    const cut = out.substring(0, maxChars);
+    const lastSpace = cut.lastIndexOf(' ');
+    out = (lastSpace > 0 ? cut.substring(0, lastSpace) : cut).trim() + '…';
+  }
+  return out;
+}
+
+function dedupeByImageUrl<T extends { imageUrl?: string | null }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter(o => {
+    if (!o.imageUrl) return true;
+    if (seen.has(o.imageUrl)) return false;
+    seen.add(o.imageUrl);
+    return true;
+  });
 }
 
 export default function OutfitResultsScreen() {
@@ -74,9 +97,7 @@ export default function OutfitResultsScreen() {
       setResult(parsed);
 
       if (parsed.outfits && parsed.outfits.length > 0) {
-        console.log('[outfit-results] using cached outfits, count:', parsed.outfits.length,
-          'with imageUrl:', parsed.outfits.filter(o => o.imageUrl).length);
-        setOutfits(parsed.outfits);
+        setOutfits(dedupeByImageUrl(parsed.outfits));
       } else if (!parsed.guest && parsed.sessionId) {
         fetchRecommendations(parsed.sessionId, parsed);
       }
@@ -87,10 +108,19 @@ export default function OutfitResultsScreen() {
     setLoading(true);
     setError('');
     try {
+      // Fast path: read previously-saved recommendations from DB (no AI call).
+      const cached = await getRecommendations(sessionId);
+      const cachedOutfits = cached.data.recommendations?.outfits ?? [];
+      if (cachedOutfits.length > 0) {
+        const deduped = dedupeByImageUrl(cachedOutfits);
+        setOutfits(deduped);
+        const merged: PendingResult = { ...(base ?? result!), outfits: deduped };
+        await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify(merged));
+        return;
+      }
+      // Fallback: no recommendations yet → generate fresh (calls AI, slow).
       const res = await generateRecommendations(sessionId);
-      const fetched = res.data.session.recommendations?.outfits ?? [];
-      console.log('[outfit-results] fetched outfits, count:', fetched.length,
-        'with imageUrl:', fetched.filter(o => o.imageUrl).length);
+      const fetched = dedupeByImageUrl(res.data.session.recommendations?.outfits ?? []);
       setOutfits(fetched);
       const merged: PendingResult = { ...(base ?? result!), outfits: fetched };
       await AsyncStorage.setItem('glimmr_pending_result', JSON.stringify(merged));
@@ -487,7 +517,7 @@ function OutfitCard({ outfit, accent }: { outfit: OutfitRecommendation; accent: 
       <View style={s.outfitBody}>
         <Heading level={3}>{outfit.name}</Heading>
 
-        <Text variant="body" color="textSecondary">{truncateToSentences(outfit.description, 2)}</Text>
+        <Text variant="body" color="textSecondary" numberOfLines={2}>{truncateToSentences(outfit.description, 1)}</Text>
 
         {/* Tags */}
         <View style={s.tags}>

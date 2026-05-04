@@ -76,6 +76,9 @@ export default function RootLayout() {
         <Stack.Screen name="henna-results" options={{ headerShown: false }} />
         <Stack.Screen name="henna-tutorial" options={{ headerShown: false }} />
         <Stack.Screen name="henna-artists" options={{ headerShown: false }} />
+        <Stack.Screen name="nails-results" options={{ headerShown: false }} />
+        <Stack.Screen name="nails-salons" options={{ headerShown: false }} />
+        <Stack.Screen name="nails-products" options={{ headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         <Stack.Screen name="register" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
