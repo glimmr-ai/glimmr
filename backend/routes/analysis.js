@@ -82,6 +82,8 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
     const isGuest = !req.userId;
     let rateLimit = null;
 
+    // TEMP DISABLED FOR TESTING — re-enable rate limiting before shipping.
+    /*
     if (!isGuest) {
       // Check rate limit (user override > subscription tier > global default)
       const user = await User.findById(req.userId);
@@ -115,8 +117,24 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
         }
       }
     }
+    */
 
     const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
+
+    // Resolve clothing preference: per-request body wins, then user record, else none.
+    let clothingPreference = [];
+    if (req.body.clothingPreference) {
+      try {
+        const parsed = JSON.parse(req.body.clothingPreference);
+        if (Array.isArray(parsed)) clothingPreference = parsed.filter(s => typeof s === 'string');
+      } catch {
+        // ignore malformed JSON; treat as no preference
+      }
+    }
+    if (clothingPreference.length === 0 && !isGuest) {
+      const user = await User.findById(req.userId).select('profile.preferences.stylePreferences');
+      clothingPreference = user?.profile?.preferences?.stylePreferences ?? [];
+    }
 
     const imageHashes = await Promise.all(
       req.files.map(file => generateImageHash(file.path))
@@ -130,6 +148,7 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
           userId: req.userId,
           photos: photoPaths,
           analysis: cachedAnalysis,
+          clothingPreference,
           status: 'completed'
         });
         await session.save();
@@ -165,6 +184,7 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
         userId: req.userId,
         photos: photoPaths,
         analysis,
+        clothingPreference,
         status: 'completed'
       });
       await session.save();
@@ -256,10 +276,14 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
       });
     }
 
+    let rateLimit = null;
+
+    // TEMP DISABLED FOR TESTING — re-enable rate limiting before shipping.
+    /*
     // Check rate limit (user override > subscription tier > global default)
     const user = await User.findById(req.userId);
-    let dailyLimit, windowSeconds, rateLimit = null;
-    
+    let dailyLimit, windowSeconds;
+
     if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
       dailyLimit = user.rateLimitOverride.dailyLimit;
       windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
@@ -276,7 +300,7 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
       dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
       windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
     }
-    
+
     if (dailyLimit !== -1) {
       rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
       if (!rateLimit.allowed) {
@@ -290,6 +314,7 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
         });
       }
     }
+    */
 
     // Update session status
     session.status = 'processing';

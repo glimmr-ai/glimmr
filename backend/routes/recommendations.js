@@ -105,11 +105,13 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
       });
     }
 
+    const clothingPreference = Array.isArray(session.clothingPreference) ? session.clothingPreference : [];
+
     // Generate AI-powered outfit recommendations
-    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId);
+    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId, clothingPreference);
 
     // Generate AI-powered product recommendations
-    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId);
+    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId, clothingPreference);
 
     // Enrich products with Amazon data (prices, images, links)
     let products;
