@@ -14,6 +14,7 @@ import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import MultiPhotoUploadArea from '@/components/ui/MultiPhotoUploadArea';
 import AuthGate from '@/components/ui/AuthGate';
 import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
+import HamburgerMenu from '@/components/ui/HamburgerMenu';
 import { analyzeHenna, ApiError, getMyHennaDesigns, HennaDesignListItem } from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
@@ -131,6 +132,7 @@ export default function HennaScreen() {
   const [outfitPhotos, setOutfitPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [recentDesigns, setRecentDesigns] = useState<HennaDesignListItem[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -216,15 +218,16 @@ export default function HennaScreen() {
   if (!isLoggedIn) {
     return (
       <Screen padded={false}>
-        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
+        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }} rightAction={<ProfileAvatarButton />} />
         <AuthGate feature="henna" accent={accent} />
+        <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
       </Screen>
     );
   }
 
   return (
     <Screen scroll padded={false}>
-      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
+      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }} rightAction={<ProfileAvatarButton />} />
 
       <View style={s.section}>
         <Heading level={1}>Henna designs</Heading>
@@ -435,6 +438,7 @@ export default function HennaScreen() {
       </View>
 
       <View style={s.bottomPad} />
+      <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </Screen>
   );
 }

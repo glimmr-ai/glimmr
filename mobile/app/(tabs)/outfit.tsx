@@ -11,6 +11,7 @@ import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
+import HamburgerMenu from '@/components/ui/HamburgerMenu';
 import { analyzeOutfit, ApiError } from '@/lib/api';
 import { saveGuestResult } from '@/lib/guestStorage';
 import { colors, radius, spacing } from '@/lib/theme';
@@ -18,6 +19,7 @@ import { colors, radius, spacing } from '@/lib/theme';
 export default function OutfitScreen() {
   const [photoUri, setPhotoUri] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   async function handleAnalyze() {
     if (!photoUri) return;
@@ -61,9 +63,11 @@ export default function OutfitScreen() {
     <Screen scroll padded={false}>
       <TopBar
         variant="wordmark"
-        leftAction={{ icon: Menu, onPress: () => {} }}
+        leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }}
         rightAction={<ProfileAvatarButton />}
       />
+
+      <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <View style={s.section}>
         <Heading level={1}>Let's style you</Heading>

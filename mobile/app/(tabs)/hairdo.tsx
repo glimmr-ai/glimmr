@@ -9,10 +9,12 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import AuthGate from '@/components/ui/AuthGate';
 import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
+import HamburgerMenu from '@/components/ui/HamburgerMenu';
 import { featureAccent, spacing } from '@/lib/theme';
 
 export default function HairdoScreen() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -25,15 +27,16 @@ export default function HairdoScreen() {
   if (!isLoggedIn) {
     return (
       <Screen padded={false}>
-        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
+        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }} rightAction={<ProfileAvatarButton />} />
         <AuthGate feature="hairdo" accent={accent} />
+        <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
       </Screen>
     );
   }
 
   return (
     <Screen padded={false}>
-      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
+      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }} rightAction={<ProfileAvatarButton />} />
       <View style={s.comingSoon}>
         <View style={[s.icon, { backgroundColor: accent + '22' }]}>
           <Scissors size={36} color={accent} strokeWidth={1.5} />
@@ -43,6 +46,7 @@ export default function HairdoScreen() {
           AI hairstyle suggestions are on the way. We'll let you know when it's ready.
         </Text>
       </View>
+      <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </Screen>
   );
 }

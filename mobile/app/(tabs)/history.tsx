@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Clock, LogIn, Menu } from 'lucide-react-native';
@@ -11,6 +11,7 @@ import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
 import Chip from '@/components/ui/Chip';
 import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
+import HamburgerMenu from '@/components/ui/HamburgerMenu';
 import {
   getMyHennaDesigns,
   getMyNailDesigns,
@@ -42,6 +43,7 @@ export default function HistoryScreen() {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [filter, setFilter] = useState<FilterValue>('all');
   const [loading, setLoading] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -117,7 +119,7 @@ export default function HistoryScreen() {
       return;
     }
     if (it.kind === 'nails') {
-      Alert.alert('Coming soon', 'Nails results screen is on the way.');
+      router.push({ pathname: '/nails-results', params: { designId: it.data._id } });
       return;
     }
     if (it.kind === 'style-server') {
@@ -146,7 +148,7 @@ export default function HistoryScreen() {
     <Screen scroll padded={false}>
       <TopBar
         variant="wordmark"
-        leftAction={{ icon: Menu, onPress: () => {} }}
+        leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }}
         rightAction={<ProfileAvatarButton />}
       />
 
@@ -204,6 +206,7 @@ export default function HistoryScreen() {
       )}
 
       <View style={s.bottomPad} />
+      <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </Screen>
   );
 }

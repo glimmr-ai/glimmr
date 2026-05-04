@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Menu } from 'lucide-react-native';
 import Screen from '@/components/ui/Screen';
@@ -13,6 +13,7 @@ import Input from '@/components/ui/Input';
 import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import AuthGate from '@/components/ui/AuthGate';
 import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
+import HamburgerMenu from '@/components/ui/HamburgerMenu';
 import { analyzeNails, ApiError, getMyNailDesigns, NailDesignListItem } from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
@@ -29,6 +30,7 @@ export default function NailsScreen() {
   const [length, setLength] = useState<Length | null>(null);
   const [loading, setLoading] = useState(false);
   const [recentDesigns, setRecentDesigns] = useState<NailDesignListItem[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,11 +50,16 @@ export default function NailsScreen() {
     if (!description.trim()) return;
     setLoading(true);
     try {
-      await analyzeNails(description, photoUri, {
+      const res = await analyzeNails(description, photoUri, {
         shape: shape ?? undefined,
         length: length ?? undefined,
       });
-      Alert.alert('Designs generated!', 'Your nail designs are ready.');
+      const designId = res.data?.designId;
+      if (!designId) {
+        Alert.alert('Something went wrong', 'No design was returned. Please try again.');
+        return;
+      }
+      router.push({ pathname: '/nails-results', params: { designId } });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setIsLoggedIn(false);
@@ -69,15 +76,16 @@ export default function NailsScreen() {
   if (!isLoggedIn) {
     return (
       <Screen padded={false}>
-        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
+        <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }} rightAction={<ProfileAvatarButton />} />
         <AuthGate feature="nail art" accent={accent} />
+        <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
       </Screen>
     );
   }
 
   return (
     <Screen scroll padded={false}>
-      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => {} }} rightAction={<ProfileAvatarButton />} />
+      <TopBar variant="wordmark" leftAction={{ icon: Menu, onPress: () => setMenuOpen(true) }} rightAction={<ProfileAvatarButton />} />
 
       <View style={s.section}>
         <Heading level={1}>Nail art</Heading>
@@ -97,7 +105,7 @@ export default function NailsScreen() {
             {recentDesigns.map(d => (
               <Pressable
                 key={d._id}
-                onPress={() => Alert.alert('Coming soon', 'Nails results screen is on the way.')}
+                onPress={() => router.push({ pathname: '/nails-results', params: { designId: d._id } })}
                 style={({ pressed }) => [s.recentThumb, pressed && { opacity: 0.85 }]}
               >
                 {d.primaryImage ? (
@@ -160,6 +168,7 @@ export default function NailsScreen() {
       </View>
 
       <View style={s.bottomPad} />
+      <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </Screen>
   );
 }
