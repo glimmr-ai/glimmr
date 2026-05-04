@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -13,6 +13,7 @@ import Card from '@/components/ui/Card';
 import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
+import { updateStylePreferences } from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
 const STYLE_OPTIONS: { key: string; label: string; Icon: LucideIcon }[] = [
@@ -28,21 +29,46 @@ const STYLE_OPTIONS: { key: string; label: string; Icon: LucideIcon }[] = [
 export default function OnboardingScreen() {
   const [selected, setSelected] = useState<string[]>([]);
 
+  useEffect(() => {
+    AsyncStorage.getItem('glimmr_culture_pref').then(raw => {
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setSelected(parsed.filter(v => typeof v === 'string'));
+      } catch {
+        // ignore malformed value
+      }
+    });
+  }, []);
+
   function toggle(key: string) {
     setSelected(prev =>
       prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
     );
   }
 
+  async function syncToServerIfSignedIn(prefs: string[]) {
+    const token = await AsyncStorage.getItem('glimmr_token');
+    if (!token) return;
+    try {
+      await updateStylePreferences(prefs);
+    } catch {
+      // Non-blocking — prefs are still saved locally; we'll retry on next sign-in.
+    }
+  }
+
   async function handleContinue() {
     await AsyncStorage.setItem('glimmr_onboarding_done', '1');
     await AsyncStorage.setItem('glimmr_culture_pref', JSON.stringify(selected));
+    await syncToServerIfSignedIn(selected);
     router.replace('/(tabs)/outfit');
   }
 
   async function handleSkip() {
+    const fallback = ['western'];
     await AsyncStorage.setItem('glimmr_onboarding_done', '1');
-    await AsyncStorage.setItem('glimmr_culture_pref', JSON.stringify(['western']));
+    await AsyncStorage.setItem('glimmr_culture_pref', JSON.stringify(fallback));
+    await syncToServerIfSignedIn(fallback);
     router.replace('/(tabs)/outfit');
   }
 

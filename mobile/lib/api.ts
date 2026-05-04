@@ -158,6 +158,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: string;
+  stylePreferences?: string[];
 }
 
 export interface AuthResponse {
@@ -178,6 +179,14 @@ export async function register(name: string, email: string, password: string): P
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, email, password }),
+  });
+}
+
+export async function updateStylePreferences(stylePreferences: string[]): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>('/api/user/profile', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ preferences: { stylePreferences } }),
   });
 }
 
@@ -646,22 +655,199 @@ export interface HennaDesignResponse {
   };
 }
 
+export interface NailSuggestedDesign {
+  imageUrl: string | null;
+  alternativeImages?: string[];
+  title: string;
+  description: string;
+  reasoning?: string;
+  colorPalette?: string[];
+  techniques?: string[];
+  difficultyLevel?: string;
+  bestFor?: string;
+}
+
+export interface NailSkinAnalysis {
+  skinTone?: string;
+  undertones?: string;
+  skinCondition?: {
+    dryness?: string;
+    textureIssues?: string;
+    cuticleHealth?: string;
+    overallHealth?: string;
+  };
+  handShape?: {
+    fingerLength?: string;
+    nailBedSize?: string;
+    proportions?: string;
+  };
+  recommendedColors?: string[];
+  colorsToAvoid?: string[];
+  skinCareTips?: string[];
+}
+
+export interface NailProductRec {
+  name: string;
+  brand?: string;
+  category?: string;
+  hexCode?: string;
+  price?: { amount: number; currency: string };
+  purchaseUrl?: string;
+  amazonLinks?: { asin?: string; url: string; price?: number }[];
+  imageUrl?: string;
+  beginnerFriendly?: boolean;
+}
+
+export interface NailSalonRec {
+  placeId?: string;
+  name: string;
+  rating?: number;
+  distance?: number;
+  distanceUnit?: string;
+  googleMapsUrl?: string;
+  address?: string;
+  phone?: string;
+  photoUrl?: string;
+  isInstagramArtist?: boolean;
+  instagramHandle?: string;
+}
+
 export interface NailsResponse {
   success: boolean;
   data: {
-    design: {
-      _id: string;
-      suggestedDesigns?: NailDesign[];
-      [key: string]: unknown;
+    designId: string;
+    sessionId: string;
+    suggestedDesigns: NailSuggestedDesign[];
+    generatedDesign?: {
+      primaryImageUrl: string | null;
+      alternativeImages?: string[];
+      description?: string;
     };
+    analysis?: { skinAnalysis?: NailSkinAnalysis; [key: string]: unknown };
+    productRecommendations?: NailProductRec[];
+    salonRecommendations?: NailSalonRec[];
   };
 }
 
-export interface NailDesign {
-  id: string;
-  name: string;
-  description: string;
-  imageUrl?: string;
-  colors?: string[];
-  [key: string]: unknown;
+export interface NailDesignResponse {
+  success: boolean;
+  data: {
+    _id: string;
+    suggestedDesigns: NailSuggestedDesign[];
+    generatedDesign?: {
+      primaryImageUrl: string | null;
+      alternativeImages?: string[];
+      description?: string;
+    };
+    analysis?: { skinAnalysis?: NailSkinAnalysis; [key: string]: unknown };
+    productRecommendations?: NailProductRec[];
+    salonRecommendations?: NailSalonRec[];
+    [key: string]: unknown;
+  };
+}
+
+function rewriteNailImageUrls(data: NailDesignResponse['data']): NailDesignResponse['data'] {
+  const next = { ...data };
+  if (next.generatedDesign) {
+    next.generatedDesign = {
+      ...next.generatedDesign,
+      primaryImageUrl: rewriteLocalhost(next.generatedDesign.primaryImageUrl) ?? null,
+      alternativeImages: next.generatedDesign.alternativeImages?.map(u => rewriteLocalhost(u) as string),
+    };
+  }
+  if (Array.isArray(next.suggestedDesigns)) {
+    next.suggestedDesigns = next.suggestedDesigns.map(d => ({
+      ...d,
+      imageUrl: rewriteLocalhost(d.imageUrl) ?? null,
+      alternativeImages: d.alternativeImages?.map(u => rewriteLocalhost(u) as string),
+    }));
+  }
+  if (Array.isArray(next.productRecommendations)) {
+    next.productRecommendations = next.productRecommendations.map(p => ({
+      ...p,
+      imageUrl: rewriteLocalhost(p.imageUrl) as string | undefined,
+    }));
+  }
+  if (Array.isArray(next.salonRecommendations)) {
+    next.salonRecommendations = next.salonRecommendations.map(s => ({
+      ...s,
+      photoUrl: rewriteLocalhost(s.photoUrl) as string | undefined,
+    }));
+  }
+  return next;
+}
+
+export async function getNailDesign(designId: string): Promise<NailDesignResponse> {
+  const res = await request<NailDesignResponse>(`/api/nails/design/${designId}`);
+  return { ...res, data: rewriteNailImageUrls(res.data) };
+}
+
+export interface NailRegenerateResponse {
+  success: boolean;
+  data: { imageUrl: string; provider: string; cost?: number };
+}
+
+export interface NailCustomization {
+  zones?: { [zoneId: string]: string[] };
+  shape?: string;
+  finish?: string;
+  length?: string;
+  styles?: string[];
+  customText?: string;
+}
+
+export interface NailCustomizeResponse {
+  success: boolean;
+  data: {
+    imageUrl: string;
+    alternativeImages: string[];
+    provider: string;
+    updatedDesign: NailSuggestedDesign;
+  };
+}
+
+export async function regenerateNailDesign(
+  designId: string,
+  designIndex: number
+): Promise<NailRegenerateResponse> {
+  const res = await request<NailRegenerateResponse>(
+    `/api/nails/design/${designId}/regenerate`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ designIndex }),
+    }
+  );
+  return {
+    ...res,
+    data: { ...res.data, imageUrl: rewriteLocalhost(res.data.imageUrl) as string },
+  };
+}
+
+export async function customizeNailDesign(
+  designId: string,
+  designIndex: number,
+  customization: NailCustomization
+): Promise<NailCustomizeResponse> {
+  const res = await request<NailCustomizeResponse>(
+    `/api/nails/design/${designId}/customize`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ designIndex, customization }),
+    }
+  );
+  return {
+    ...res,
+    data: {
+      ...res.data,
+      imageUrl: rewriteLocalhost(res.data.imageUrl) as string,
+      alternativeImages: (res.data.alternativeImages ?? []).map(u => rewriteLocalhost(u) as string),
+      updatedDesign: {
+        ...res.data.updatedDesign,
+        imageUrl: rewriteLocalhost(res.data.updatedDesign.imageUrl) ?? null,
+        alternativeImages: res.data.updatedDesign.alternativeImages?.map(u => rewriteLocalhost(u) as string),
+      },
+    },
+  };
 }

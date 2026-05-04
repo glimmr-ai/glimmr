@@ -9,7 +9,7 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import { register, ApiError } from '@/lib/api';
+import { register, updateStylePreferences, ApiError } from '@/lib/api';
 import { spacing } from '@/lib/theme';
 
 export default function RegisterScreen() {
@@ -30,6 +30,14 @@ export default function RegisterScreen() {
       const res = await register(name.trim(), email.trim().toLowerCase(), password);
       await AsyncStorage.setItem('glimmr_token', res.data.token);
       await AsyncStorage.setItem('glimmr_user', JSON.stringify(res.data.user));
+
+      // New account — push any local onboarding preferences up to the server.
+      const localRaw = await AsyncStorage.getItem('glimmr_culture_pref');
+      const localPrefs: string[] = localRaw ? JSON.parse(localRaw) : [];
+      if (Array.isArray(localPrefs) && localPrefs.length > 0) {
+        try { await updateStylePreferences(localPrefs); } catch { /* non-blocking */ }
+      }
+
       if (router.canGoBack()) {
         router.back();
       } else {

@@ -9,7 +9,7 @@ import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import { login, ApiError } from '@/lib/api';
+import { login, updateStylePreferences, ApiError } from '@/lib/api';
 import { spacing } from '@/lib/theme';
 
 export default function SignInScreen() {
@@ -29,6 +29,20 @@ export default function SignInScreen() {
       const res = await login(email.trim().toLowerCase(), password);
       await AsyncStorage.setItem('glimmr_token', res.data.token);
       await AsyncStorage.setItem('glimmr_user', JSON.stringify(res.data.user));
+
+      // Sync style preferences across mobile + server.
+      // Server wins if it has any (existing account); push local up only if server is empty.
+      const serverPrefs = res.data.user.stylePreferences ?? [];
+      if (serverPrefs.length > 0) {
+        await AsyncStorage.setItem('glimmr_culture_pref', JSON.stringify(serverPrefs));
+      } else {
+        const localRaw = await AsyncStorage.getItem('glimmr_culture_pref');
+        const localPrefs: string[] = localRaw ? JSON.parse(localRaw) : [];
+        if (Array.isArray(localPrefs) && localPrefs.length > 0) {
+          try { await updateStylePreferences(localPrefs); } catch { /* non-blocking */ }
+        }
+      }
+
       if (router.canGoBack()) {
         router.back();
       } else {
