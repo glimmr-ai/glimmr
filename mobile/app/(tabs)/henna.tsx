@@ -205,6 +205,8 @@ export default function HennaScreen() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setIsLoggedIn(false);
+      } else if (err instanceof ApiError && err.status === 429) {
+        Alert.alert('Too many requests', err.message || 'Please wait a few minutes and try again.');
       } else {
         Alert.alert('Something went wrong', 'Could not generate designs. Please try again.');
       }
