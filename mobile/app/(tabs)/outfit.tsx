@@ -47,8 +47,8 @@ export default function OutfitScreen() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         Alert.alert(
-          'Daily limit reached',
-          err.message,
+          'Too many requests',
+          err.message || 'Please wait a few minutes and try again.',
           [{ text: 'OK' }]
         );
       } else {
