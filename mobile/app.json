@@ -48,14 +48,14 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "d5f2bc0f-a4c9-4088-b189-1732bc5af2e4"
+        "projectId": "9551180b-4136-4693-9715-e875358bdbfc"
       }
     },
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/d5f2bc0f-a4c9-4088-b189-1732bc5af2e4"
+      "url": "https://u.expo.dev/9551180b-4136-4693-9715-e875358bdbfc"
     }
   }
 }
