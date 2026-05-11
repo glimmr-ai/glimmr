@@ -1,32 +1,27 @@
 {
   "expo": {
     "name": "Glimmr",
-    "slug": "mobile",
+    "slug": "glimmr",
     "owner": "skamtar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "scheme": "glimmr",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#F5E6DA"
     },
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.skamtar.glimmr",
-      "infoPlist": {
-        "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true
-        }
-      }
+      "supportsTablet": false,
+      "bundleIdentifier": "com.skamtar.glimmr"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#F5E6DA"
       },
       "package": "com.skamtar.glimmr",
       "edgeToEdgeEnabled": true,
@@ -38,7 +33,14 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Glimmr accesses your photos to analyse your outfit style.",
+          "cameraPermission": "Glimmr uses your camera to photograph your outfit for AI style recommendations."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
