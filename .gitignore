@@ -55,3 +55,7 @@ frontend/public/videos/*.mp4
 backend/create-unlimited-user.js
 backend/test-api-calls.js
 backend/test-etsy-rapidapi.js
+
+# TypeScript build cache
+tsconfig.tsbuildinfo
+**/tsconfig.tsbuildinfo

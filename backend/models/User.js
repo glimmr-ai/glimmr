@@ -127,7 +127,33 @@ const userSchema = new mongoose.Schema({
       },
       ethnicRegion: String,
       preferredRetailers: [String],
-      occasions: [String]
+      occasions: [String],
+      // Clothing culture preference — drives outfit prompt + shopping links.
+      // Users select on the analyze page; absence = default to western.
+      clothingPreference: [{
+        type: String,
+        enum: ['western', 'indian', 'fusion', 'korean', 'modest', 'streetwear', 'african', 'other']
+      }],
+      // Hairdo preferences for the hairdo suggestions feature.
+      hairPreference: {
+        styles: [{
+          type: String,
+          enum: ['open', 'waves', 'curls', 'ponytail', 'bun', 'braid', 'half-up', 'updo']
+        }],
+        effort: {
+          type: String,
+          enum: ['quick', 'moderate', 'elaborate'],
+          default: 'quick'
+        },
+        heatTools: {
+          type: Boolean,
+          default: false
+        },
+        accessories: [{
+          type: String,
+          enum: ['none', 'clips', 'pins', 'headband', 'flowers', 'gajra', 'maang-tikka', 'ribbons', 'scrunchies']
+        }]
+      }
     }
   },
   role: {
@@ -158,6 +184,8 @@ const userSchema = new mongoose.Schema({
     dailyLimit: Number, // If set, overrides global default
     notes: String // Admin notes about why override was applied
   },
+  resetPasswordToken: String,
+  resetPasswordExpires: Date,
   stats: {
     totalSessions: {
       type: Number,

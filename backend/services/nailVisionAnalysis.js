@@ -786,9 +786,14 @@ export async function analyzeNailDesign({
 
       const analysis = parseResponse(responseText);
 
-      // Ensure content safety flag
+      // Fail closed: if the model didn't return contentSafe, assume the
+      // response is malformed/untrusted and treat as unsafe. The previous
+      // default was true, which let any parsing failure silently bypass
+      // the LLM-side content check.
       if (!analysis.hasOwnProperty('contentSafe')) {
-        analysis.contentSafe = true;
+        console.warn('   ⚠️ contentSafe missing from analysis — failing closed');
+        analysis.contentSafe = false;
+        analysis.moderationFlags = analysis.moderationFlags || ['Content safety could not be verified'];
       }
 
       // Normalize confidence to 0-1 range if it's in percentage format (0-100)

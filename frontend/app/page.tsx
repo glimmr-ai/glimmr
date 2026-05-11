@@ -297,14 +297,42 @@ export default function HomePage() {
 
                 <div className="flex gap-4 items-start">
                   <div className="flex-shrink-0 w-12 h-12 bg-[#D4AF37]/30 rounded-full flex items-center justify-center text-2xl">
+                    💅
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-semibold text-black mb-2">
+                      Nail Design Studio
+                    </h3>
+                    <p className="text-black font-semibold">
+                      Generate custom nail art tailored to your shape, finish, and vibe — then fine-tune length, style, and per-nail details in the Design Studio.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-4 items-start">
+                  <div className="flex-shrink-0 w-12 h-12 bg-[#D4AF37]/30 rounded-full flex items-center justify-center text-2xl">
+                    🪷
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-semibold text-black mb-2">
+                      Henna &amp; Mehndi Studio
+                    </h3>
+                    <p className="text-black font-semibold">
+                      Create bridal-grade henna designs across hands, arms, feet, and legs — control density, style, and zone-by-zone patterns from minimal to full bridal coverage.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-4 items-start">
+                  <div className="flex-shrink-0 w-12 h-12 bg-[#D4AF37]/30 rounded-full flex items-center justify-center text-2xl">
                     🛍️
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-black mb-2">
-                      Smart Shopping
+                      Smart Shopping &amp; Salon Finder
                     </h3>
                     <p className="text-black font-semibold">
-                      Get curated product recommendations that match your style and budget perfectly.
+                      Curated product recommendations for outfits, nails, and henna — plus nearby salons and artists who can bring your design to life.
                     </p>
                   </div>
                 </div>
@@ -315,10 +343,10 @@ export default function HomePage() {
                   </div>
                   <div>
                     <h3 className="text-xl font-semibold text-black mb-2">
-                      Style History
+                      Beauty History
                     </h3>
                     <p className="text-black font-semibold">
-                      Track your style evolution and revisit past recommendations anytime.
+                      Track every look — outfits, nails, and henna designs — and revisit or remix them anytime.
                     </p>
                   </div>
                 </div>
@@ -328,10 +356,10 @@ export default function HomePage() {
             <div className="rounded-2xl p-8 text-center bg-transparent border-3 border-black/20 shadow-xl">
               <div className="text-6xl mb-4">✨</div>
               <h3 className="text-2xl font-bold text-black mb-3">
-                Ready to Transform Your Wardrobe?
+                Ready to Transform Your Look?
               </h3>
               <p className="text-base text-black font-semibold mb-6">
-                Join thousands of users who have discovered their perfect style.
+                Join thousands of users discovering their perfect style — from wardrobe to nails to henna.
               </p>
               <Button
                 onClick={handleGetStarted}

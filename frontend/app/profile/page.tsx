@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import { useProfile } from '@/lib/hooks';
 import { getToken, getAuthHeaders } from '@/lib/api';
@@ -44,11 +44,17 @@ interface StyleSession {
 
 export default function ProfilePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [sessions, setSessions] = useState<StyleSession[]>([]);
+  const [nailCount, setNailCount] = useState(0);
+  const [hennaCount, setHennaCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>('overview');
+  const initialTab = (searchParams?.get('tab') as 'overview' | 'history' | 'settings') || 'overview';
+  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'settings'>(
+    ['overview', 'history', 'settings'].includes(initialTab) ? initialTab : 'overview'
+  );
   const [editName, setEditName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [stylePreferences, setStylePreferences] = useState<string[]>([]);
@@ -64,6 +70,9 @@ export default function ProfilePage() {
   const { profile, loading: profileLoading, refresh } = useProfile();
 
   useEffect(() => {
+    // Wait for profile hook to finish loading before acting
+    if (profileLoading) return;
+
     const load = async () => {
       try {
         const token = getToken();
@@ -90,6 +99,18 @@ export default function ProfilePage() {
           headers: getAuthHeaders()
         });
         setSessions(sessionsResponse.data.data.sessions || []);
+
+        // Best-effort fetch of nail and henna counts — silently ignore failures.
+        try {
+          const [nailsRes, hennaRes] = await Promise.all([
+            axios.get(getApiUrl('nails/my-designs'), { headers: getAuthHeaders() }).catch(() => null),
+            axios.get(getApiUrl('henna/my-designs'), { headers: getAuthHeaders() }).catch(() => null),
+          ]);
+          const nailList = nailsRes?.data?.data?.designs || nailsRes?.data?.data || nailsRes?.data?.designs || [];
+          const hennaList = hennaRes?.data?.data?.designs || hennaRes?.data?.data || hennaRes?.data?.designs || [];
+          setNailCount(Array.isArray(nailList) ? nailList.length : 0);
+          setHennaCount(Array.isArray(hennaList) ? hennaList.length : 0);
+        } catch { /* non-fatal */ }
       } catch (err: any) {
         console.error('Failed to load profile/sessions:', err);
         if (err.response?.status === 401) {
@@ -104,7 +125,7 @@ export default function ProfilePage() {
     };
 
     load();
-  }, [profile]);
+  }, [profile, profileLoading]);
 
   const handleUpdateProfile = async () => {
     setIsSaving(true);
@@ -228,7 +249,10 @@ export default function ProfilePage() {
           onClose={() => setToast(null)}
         />
       )}
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50 pt-24 pb-12 px-4 sm:px-6 lg:px-8">
+      <div
+        className="min-h-screen pt-24 pb-12 px-4 sm:px-6 lg:px-8 bg-cover bg-center bg-fixed"
+        style={{ background: 'url(/vanity-bg.png) center center / cover fixed' }}
+      >
       <div className="max-w-5xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -306,7 +330,7 @@ export default function ProfilePage() {
             </Card>
 
             {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
               <Card className="p-6 text-center">
                 <div className="text-4xl font-bold text-primary-600">
                   {user?.stats?.totalSessions || sessions.length}
@@ -314,10 +338,16 @@ export default function ProfilePage() {
                 <p className="text-gray-600 mt-2">Style Analyses</p>
               </Card>
               <Card className="p-6 text-center">
-                <div className="text-4xl font-bold text-primary-600">
-                  {user?.stats?.totalPhotos || sessions.reduce((acc, s) => acc + s.photos.length, 0)}
+                <div className="text-4xl font-bold text-pink-600">
+                  {nailCount}
                 </div>
-                <p className="text-gray-600 mt-2">Photos Analyzed</p>
+                <p className="text-gray-600 mt-2">Nail Designs</p>
+              </Card>
+              <Card className="p-6 text-center">
+                <div className="text-4xl font-bold text-amber-700">
+                  {hennaCount}
+                </div>
+                <p className="text-gray-600 mt-2">Henna Designs</p>
               </Card>
               <Card className="p-6 text-center">
                 <div className="text-4xl font-bold text-indigo-600">
@@ -368,11 +398,17 @@ export default function ProfilePage() {
             {/* Quick Actions */}
             <Card className="p-6">
               <h3 className="text-xl font-semibold text-gray-900 mb-4">Quick Actions</h3>
-              <div className="flex flex-wrap gap-4">
+              <div className="flex flex-wrap gap-3">
                 <Button onClick={() => router.push('/analyze')}>
-                  New Style Analysis
+                  ✨ New Style Analysis
                 </Button>
-                <Button variant="secondary" onClick={() => setActiveTab('history')}>
+                <Button onClick={() => router.push('/nails')} className="bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600">
+                  💅 New Nail Design
+                </Button>
+                <Button onClick={() => router.push('/henna')} className="bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700">
+                  🪷 New Henna Design
+                </Button>
+                <Button variant="secondary" onClick={() => router.push('/history')}>
                   View All History
                 </Button>
               </div>
@@ -644,7 +680,7 @@ export default function ProfilePage() {
                 <button
                   className="w-full py-2 text-red-600 hover:text-red-700 font-medium"
                   onClick={() => {
-                    alert('To request account deletion per CCPA, please contact support@glimmr.com with your registered email address.');
+                    alert('To request account deletion per CCPA, please contact glimmr793@gmail.com with your registered email address.');
                   }}
                 >
                   Request Account Deletion

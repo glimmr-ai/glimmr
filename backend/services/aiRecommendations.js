@@ -1,5 +1,7 @@
 import dotenv from 'dotenv';
 import UsageLog from '../models/UsageLog.js';
+import { searchAmazonProducts, getShoppingLinksForPreference } from './amazonProducts.js';
+import { generateReferenceImage } from './imageGeneration.js';
 dotenv.config();
 
 // Lazy-loaded clients
@@ -11,7 +13,7 @@ let geminiClient = null;
 let geminiChecked = false;
 
 // Amazon affiliate tag - CHANGE THIS TO YOUR OWN TAG
-const AMAZON_AFFILIATE_TAG = 'glimmr25-20';
+const AMAZON_AFFILIATE_TAG = process.env.AMAZON_AFFILIATE_TAG || 'glimmr-20';
 
 /**
  * Get Amazon search prefix based on age and gender for targeted results
@@ -41,59 +43,6 @@ function getAmazonSearchPrefix(ageGroup, gender) {
 function createAmazonSearchUrl(searchTerm) {
   const encodedSearch = encodeURIComponent(searchTerm);
   return `https://www.amazon.com/s?k=${encodedSearch}&tag=${AMAZON_AFFILIATE_TAG}`;
-}
-
-/**
- * Create Etsy search URL — better for handcrafted/cultural items
- * (sarees, lehengas, kurtas, abayas, hanboks, etc.) where Amazon inventory is weak.
- */
-function createEtsySearchUrl(searchTerm) {
-  const encodedSearch = encodeURIComponent(searchTerm);
-  return `https://www.etsy.com/search?q=${encodedSearch}`;
-}
-
-const CULTURAL_KEYWORDS = [
-  // South Asian
-  'saree', 'sari', 'lehenga', 'lengha', 'anarkali', 'salwar', 'churidar',
-  'kurta', 'kurti', 'sherwani', 'dupatta', 'ghagra', 'choli', 'juttis',
-  'bandhani', 'banarasi', 'patiala',
-  // Middle Eastern / Modest
-  'abaya', 'kaftan', 'caftan', 'hijab', 'jilbab', 'thawb', 'thobe',
-  // East Asian
-  'hanbok', 'kimono', 'yukata', 'haori', 'qipao', 'cheongsam', 'hanfu',
-  // African
-  'dashiki', 'kente', 'agbada', 'boubou', 'ankara',
-  // SE Asian
-  'ao dai', 'kebaya', 'sarong',
-];
-
-function isCulturalText(text) {
-  const lower = (text ?? '').toLowerCase();
-  return CULTURAL_KEYWORDS.some(kw => lower.includes(kw));
-}
-
-function isCulturalOutfit(outfit) {
-  return isCulturalText(`${outfit.name ?? ''} ${(outfit.items ?? []).join(' ')}`);
-}
-
-const STYLE_PREF_LABELS = {
-  indian: 'Indian / South Asian',
-  fusion: 'Indo-Western Fusion',
-  korean: 'K-Fashion',
-  modest: 'Modest Fashion',
-  western: 'Western',
-  streetwear: 'Streetwear',
-  african: 'African',
-};
-
-function buildPreferenceInstruction(prefs) {
-  if (!Array.isArray(prefs) || prefs.length === 0) return '';
-  const labels = prefs.map(p => STYLE_PREF_LABELS[p] ?? p);
-  return `
-
-🌍 USER STYLE PREFERENCE (REQUIRED):
-The user has chosen the following style preferences: ${labels.join(', ')}.
-Draw primarily from these traditions when generating recommendations. If they picked multiple, mix proportionally to what they chose. Do NOT include styles they didn't pick unless an occasion specifically calls for it (e.g. a Western-coded "Professional/Work" occasion may still warrant a Western suit even if preference is Indian).`;
 }
 
 /**
@@ -392,7 +341,7 @@ function determineGender(analysis) {
 /**
  * Generate AI outfit recommendations
  */
-export async function generateAIOutfitRecommendations(analysis, userId = null, clothingPreference = []) {
+export async function generateAIOutfitRecommendations(analysis, userId = null, { clothingPreference = [] } = {}) {
   const startTime = Date.now();
   let usedProvider = 'Fallback';
   let success = false;
@@ -401,7 +350,10 @@ export async function generateAIOutfitRecommendations(analysis, userId = null, c
   const gender = determineGender(analysis);
 
   const prompt = getOutfitPrompt(analysis, gender, ageGroup, clothingPreference);
-  const systemPrompt = `You are an expert fashion stylist specializing in ${ageGroup !== 'adult' ? ageGroup.toUpperCase() + ' ' : ''}${gender === 'male' ? "BOYS'/MEN'S" : gender === 'female' ? "GIRLS'/WOMEN'S" : "CHILDREN'S/unisex"} fashion. You MUST only recommend clothing appropriate for ${ageGroup} ${gender === 'male' ? 'boys/men' : gender === 'female' ? 'girls/women' : 'children'}. Always respond with valid JSON only, no markdown.`;
+  const cultureNote = clothingPreference.length > 0
+    ? ` with expertise in ${clothingPreference.join(', ')} fashion`
+    : '';
+  const systemPrompt = `You are an expert fashion stylist${cultureNote} specializing in ${ageGroup !== 'adult' ? ageGroup.toUpperCase() + ' ' : ''}${gender === 'male' ? "BOYS'/MEN'S" : gender === 'female' ? "GIRLS'/WOMEN'S" : "CHILDREN'S/unisex"} fashion. You MUST only recommend clothing appropriate for ${ageGroup} ${gender === 'male' ? 'boys/men' : gender === 'female' ? 'girls/women' : 'children'}. Always respond with valid JSON only, no markdown.`;
   
   try {
     const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
@@ -412,27 +364,99 @@ export async function generateAIOutfitRecommendations(analysis, userId = null, c
       
       let outfits = parseOutfitResponse(response);
       
-      // Add shop links to each outfit. Route cultural items (sarees, lehengas, abayas, etc.)
-      // to Etsy (better inventory for handcrafted/cultural pieces); everything else to Amazon.
+      // Add Amazon links to each outfit with age+gender specificity.
+      // We also enrich each item with a product thumbnail via the Amazon
+      // product search so the frontend can render a visual grid instead
+      // of a plain bullet list. If RAPIDAPI_KEY is not set or a lookup
+      // fails, the item still gets a name + search URL (no image).
       const amazonPrefix = getAmazonSearchPrefix(ageGroup, gender);
-      outfits = outfits.map(outfit => {
-        const outfitIsCultural = isCulturalOutfit(outfit);
-        return {
-          ...outfit,
-          itemLinks: outfit.items.map(item => {
-            const itemIsCultural = isCulturalText(item);
-            return {
-              name: item,
-              amazonUrl: itemIsCultural
-                ? createEtsySearchUrl(item)
-                : createAmazonSearchUrl(`${amazonPrefix} ${item}`),
-            };
-          }),
-          shopAllUrl: outfitIsCultural
-            ? createEtsySearchUrl(outfit.name || outfit.items?.[0] || 'outfit')
-            : createAmazonSearchUrl(`${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`),
-        };
-      });
+      const genderWord =
+        gender === 'male' ? 'man' : gender === 'female' ? 'woman' : 'person';
+      const skinTone = analysis.skinTone || '';
+      const hairColor = analysis.features?.hairColor || '';
+
+      outfits = await Promise.all(
+        outfits.map(async (outfit) => {
+          // In parallel: (1) enrich each item via Amazon, (2) generate a
+          // hero image of the whole outfit via Flux so every card has a
+          // visual even when Amazon returns no thumbnails (or no
+          // RAPIDAPI_KEY is configured).
+          const enrichedItemsPromise = Promise.all(
+            outfit.items.map(async (item) => {
+              const query = `${amazonPrefix} ${item}`.trim();
+              const searchUrl = createAmazonSearchUrl(query);
+              try {
+                const [top] = await searchAmazonProducts(query, { maxResults: 1 });
+                return {
+                  name: item,
+                  imageUrl: top?.imageUrl || null,
+                  purchaseUrl: top?.purchaseUrl || searchUrl,
+                  searchUrl,
+                };
+              } catch {
+                return { name: item, imageUrl: null, purchaseUrl: searchUrl, searchUrl };
+              }
+            })
+          );
+
+          const heroPromise = (async () => {
+            if (outfit.imageUrl) return outfit.imageUrl; // trust whatever the model provided
+            const itemsDesc = (outfit.items || []).slice(0, 6).join(', ');
+            // Prompt is engineered to force a full-body lookbook shot —
+            // leading with "full body head to toe" and explicitly
+            // forbidding close-ups / beauty shots, otherwise Flux tends
+            // to interpret words like "glow" / "chic" / "evening" as a
+            // makeup portrait rather than an outfit photo.
+            // Add culture-specific image styling cues
+            const cultureCue = clothingPreference.includes('indian')
+              ? 'Indian fashion photography style, rich textures and draping'
+              : clothingPreference.includes('korean')
+              ? 'K-fashion editorial style, clean minimal aesthetic'
+              : clothingPreference.includes('african')
+              ? 'vibrant African fashion editorial, bold prints'
+              : clothingPreference.includes('modest')
+              ? 'modest fashion editorial, elegant layered styling'
+              : 'editorial fashion catalog style';
+            const prompt = [
+              'Full body head-to-toe fashion lookbook photograph',
+              'showing the complete outfit from head to feet',
+              `featuring an ${ageGroup || 'adult'} ${genderWord}`,
+              skinTone ? `with ${skinTone.toLowerCase()} skin` : '',
+              hairColor ? `and ${hairColor.toLowerCase()} hair` : '',
+              `wearing: ${itemsDesc}`,
+              outfit.occasion ? `for ${outfit.occasion}` : '',
+              'standing pose, full figure visible, plain studio background, soft even lighting',
+              `${cultureCue}, photorealistic, magazine quality`,
+              'NOT a close-up, NOT a portrait, NOT a beauty shot, NOT cropped at the waist',
+            ]
+              .filter(Boolean)
+              .join(', ');
+            return generateReferenceImage(prompt, { aspectRatio: '3:4' });
+          })();
+
+          const [enrichedItems, heroImage] = await Promise.all([
+            enrichedItemsPromise,
+            heroPromise,
+          ]);
+
+          // Build multi-platform shopping links when the user has a
+          // non-Western clothing preference, otherwise just Amazon.
+          const shopSearchTerm = `${amazonPrefix} ${outfit.occasion?.toLowerCase() || 'outfit'} outfit`;
+          const shopLinks = getShoppingLinksForPreference(shopSearchTerm, clothingPreference);
+
+          return {
+            ...outfit,
+            imageUrl: heroImage || outfit.imageUrl || null,
+            itemLinks: enrichedItems.map(({ name, purchaseUrl }) => ({
+              name,
+              amazonUrl: purchaseUrl,
+            })),
+            itemDetails: enrichedItems,
+            shopAllUrl: createAmazonSearchUrl(shopSearchTerm),
+            shopLinks,
+          };
+        })
+      );
       
       // Log usage
       const responseTime = Date.now() - startTime;
@@ -481,16 +505,19 @@ export async function generateAIOutfitRecommendations(analysis, userId = null, c
 /**
  * Generate AI product recommendations with Amazon links
  */
-export async function generateAIProductRecommendations(analysis, userId = null, clothingPreference = []) {
+export async function generateAIProductRecommendations(analysis, userId = null, { clothingPreference = [] } = {}) {
   const startTime = Date.now();
   let usedProvider = 'Fallback';
   let success = false;
-  
+
   const ageGroup = determineAgeGroup(analysis);
   const gender = determineGender(analysis);
-  
+
   const prompt = getProductPrompt(analysis, gender, ageGroup, clothingPreference);
-  const systemPrompt = `You are a personal shopping expert specializing in ${ageGroup !== 'adult' ? ageGroup.toUpperCase() + ' ' : ''}${gender === 'male' ? "BOYS'/MEN'S" : gender === 'female' ? "GIRLS'/WOMEN'S" : "CHILDREN'S/unisex"} clothing. You MUST only recommend products appropriate for ${ageGroup} ${gender === 'male' ? 'boys/men' : gender === 'female' ? 'girls/women' : 'children'}. Always respond with valid JSON only, no markdown.`;
+  const cultureNote = clothingPreference.length > 0
+    ? ` with expertise in ${clothingPreference.join(', ')} fashion`
+    : '';
+  const systemPrompt = `You are a personal shopping expert${cultureNote} specializing in ${ageGroup !== 'adult' ? ageGroup.toUpperCase() + ' ' : ''}${gender === 'male' ? "BOYS'/MEN'S" : gender === 'female' ? "GIRLS'/WOMEN'S" : "CHILDREN'S/unisex"} clothing. You MUST only recommend products appropriate for ${ageGroup} ${gender === 'male' ? 'boys/men' : gender === 'female' ? 'girls/women' : 'children'}. Always respond with valid JSON only, no markdown.`;
   
   try {
     const { response, provider } = await callAIWithFallback(prompt, systemPrompt);
@@ -629,12 +656,33 @@ function getOutfitPrompt(analysis, gender, ageGroup = 'adult', clothingPreferenc
     ];
   }
 
+  // Build culture-specific clothing guidance based on user preference.
+  // If no preference is set, this block is empty → pure Western default.
+  let cultureGuidance = '';
+  if (clothingPreference.length > 0) {
+    const guides = {
+      indian: `Include INDIAN clothing options: kurta sets, sarees, lehengas, salwar kameez, Indo-western fusion, sherwanis (for men). Use Indian fabric terms (silk, chanderi, cotton, chiffon, georgette). Include Indian occasion-appropriate options (puja, sangeet, office kurta, casual Anarkali, Diwali, wedding guest). Suggest Indian accessories like juttis, kolhapuris, potli bags, bindis, bangles, jhumkas.`,
+      fusion: `Mix traditional and Western elements: Indo-western silhouettes, kurta with jeans, saree with belt, blazer over kurta, dhoti pants with crop top. Be creative with cross-cultural fusion.`,
+      korean: `Include K-fashion aesthetics: oversized silhouettes, layered looks, neutral palettes, streetwear-meets-minimal, wide-leg pants, bucket hats, platform shoes. Reference Korean fashion brands and styling.`,
+      modest: `All outfits MUST be modest: longer hemlines (below knee), covered shoulders, loose-fitting or layered pieces, hijab-friendly necklines. Include abayas, maxi dresses, wide-leg pants, longline blazers, tunic tops. No sleeveless, no deep necklines, no bodycon.`,
+      streetwear: `Emphasize streetwear: oversized hoodies, cargo pants, sneakers, graphic tees, bucket hats, statement sneakers, layered chains, crossbody bags. Reference brands like Nike, Jordan, Stüssy, Supreme aesthetic.`,
+      african: `Include African fashion: Ankara prints, kente cloth, dashiki, agbada (for men), headwraps/gele, Afrocentric jewelry, bold prints and colors. Mix traditional African textiles with modern silhouettes.`,
+    };
+    const applicableGuides = clothingPreference
+      .filter((p) => guides[p])
+      .map((p) => guides[p]);
+    if (applicableGuides.length > 0) {
+      cultureGuidance = `\n\n🌍 CLOTHING CULTURE PREFERENCE: The user prefers ${clothingPreference.join(' + ')} fashion.\n${applicableGuides.join('\n')}\nAt least 3 of the 6 outfits MUST reflect these preferences. The remaining can be versatile/Western.`;
+    }
+  }
+
   return `Create 6 outfit recommendations for a ${genderDescription}.
 
 ⚠️ CRITICAL: This is a ${genderDescription}. You MUST recommend ${clothingType}.
 ${ageGroup === 'adult' && gender === 'male' ? '❌ DO NOT recommend: dresses, skirts, heels, blouses, or any womens clothing.' : ''}
 ${ageGroup === 'adult' && gender === 'female' ? '❌ DO NOT recommend: mens suits, mens dress shirts, or masculine-only items unless styled for women.' : ''}
 ${ageGroup !== 'adult' ? '❌ DO NOT recommend adult clothing. Keep it age-appropriate!' : ''}
+${cultureGuidance}
 
 PERSON'S STYLE PROFILE:
 - Age Group: ${ageGroup.toUpperCase()}
@@ -661,12 +709,17 @@ Return ONLY valid JSON (no markdown, no code blocks):
       "occasion": "${occasions[0]}",
       "season": "All",
       "colors": ["#hex1", "#hex2"],
-      "styleNotes": "Age-appropriate styling tip"
+      "styleNotes": "Age-appropriate styling tip",
+      "hairdoSuggestion": {
+        "name": "Hairstyle name that complements this outfit",
+        "description": "Why this hairstyle works with this outfit and the person's face shape/hair",
+        "searchQuery": "YouTube search query for this hairstyle tutorial"
+      }
     }
   ]
 }
 
-Remember: All items MUST be appropriate for a ${genderDescription} (age: ${ageGroup}). Be specific with colors that match their palette.${buildPreferenceInstruction(clothingPreference)}`;
+Remember: All items MUST be appropriate for a ${genderDescription} (age: ${ageGroup}). Be specific with colors that match their palette.`;
 }
 
 function getProductPrompt(analysis, gender, ageGroup = 'adult', clothingPreference = []) {
@@ -759,12 +812,30 @@ function getProductPrompt(analysis, gender, ageGroup = 'adult', clothingPreferen
 `;
   }
 
+  // Culture-specific product guidance (mirrors outfit logic)
+  let productCultureGuidance = '';
+  if (clothingPreference.length > 0) {
+    const guides = {
+      indian: 'Include Indian wardrobe essentials: kurtas, silk scarves/dupattas, juttis/kolhapuris, ethnic jewelry (jhumkas, bangles, kundan sets), potli bags.',
+      fusion: 'Mix Western basics with ethnic statement pieces: pair a blazer with a kurta, include Indo-western accessories.',
+      korean: 'Include K-fashion staples: oversized basics, minimalist accessories, platform sneakers, bucket hats.',
+      modest: 'All items must be modest-friendly: longer tops, wide-leg pants, layering pieces, hijab-friendly accessories.',
+      streetwear: 'Include streetwear essentials: statement sneakers, graphic tees, cargo pants, crossbody bags, chains.',
+      african: 'Include African fashion essentials: Ankara print items, bold accessories, headwraps, Afrocentric jewelry.',
+    };
+    const applicable = clothingPreference.filter((p) => guides[p]).map((p) => guides[p]);
+    if (applicable.length > 0) {
+      productCultureGuidance = `\n\n🌍 CLOTHING CULTURE PREFERENCE: ${clothingPreference.join(' + ')} fashion.\n${applicable.join('\n')}\nAt least half the products should reflect these preferences.`;
+    }
+  }
+
   return `Recommend 8 wardrobe essentials for a ${genderDescription}.
 
 ⚠️ CRITICAL: This is a ${genderDescription} (age: ${ageGroup}). You MUST recommend ${clothingType} ONLY.
 ${ageGroup === 'adult' && gender === 'male' ? '❌ DO NOT recommend womens items.' : ''}
 ${ageGroup === 'adult' && gender === 'female' ? '❌ DO NOT recommend mens items.' : ''}
 ${ageGroup !== 'adult' ? '❌ DO NOT recommend adult clothing. Keep it age-appropriate!' : ''}
+${productCultureGuidance}
 
 PERSON'S STYLE PROFILE:
 - Age Group: ${ageGroup.toUpperCase()}
@@ -793,7 +864,7 @@ Return ONLY valid JSON (no markdown, no code blocks):
   ]
 }
 
-Remember: All products MUST be appropriate for a ${genderDescription} (age: ${ageGroup}). Focus on ${ageGroup}-appropriate items.${buildPreferenceInstruction(clothingPreference)}`;
+Remember: All products MUST be appropriate for a ${genderDescription} (age: ${ageGroup}). Focus on ${ageGroup}-appropriate items.`;
 }
 
 function parseOutfitResponse(text) {

@@ -313,12 +313,8 @@ export default function HennaPage() {
       <div className="max-w-4xl mx-auto px-4 pt-28 pb-8">
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-black mb-2" style={{
-            textShadow: '0 2px 6px rgba(0,0,0,0.15)'
-          }}>Henna Design Generator</h1>
-          <p className="text-lg font-semibold text-black" style={{
-            textShadow: '0 1px 3px rgba(0,0,0,0.1)'
-          }}>
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">Henna Design Generator</h1>
+          <p className="text-lg text-gray-700">
             Get personalized henna designs with AI - from traditional bridal to modern minimalist
           </p>
         </div>
@@ -326,13 +322,11 @@ export default function HennaPage() {
         <form onSubmit={handleSubmit} className="space-y-8">
 
           {/* Inspiration Photos */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-2">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Inspiration Photos <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
-            <p className="text-black font-semibold mb-4">
+            <p className="text-gray-600 mb-4">
               Upload photos of henna designs you like. Our AI will understand your style preferences.
             </p>
             <PhotoUpload
@@ -348,13 +342,11 @@ export default function HennaPage() {
           </div>
 
           {/* Body Part Photo */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-2">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Photo of Body Part <span className="text-sm font-semibold text-gray-600">(optional, recommended)</span>
             </h2>
-            <p className="text-black font-semibold mb-4">
+            <p className="text-gray-600 mb-4">
               Upload a photo of your hand/foot/arm to help us predict henna stain color and customize the design to your skin tone.
             </p>
             <PhotoUpload
@@ -372,13 +364,11 @@ export default function HennaPage() {
           </div>
 
           {/* Outfit Photo */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-2">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Upload Your Outfit Photo <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
-            <p className="text-black font-semibold mb-4">
+            <p className="text-gray-600 mb-4">
               Planning henna for a wedding or special event? Upload your outfit photo to get designs that match your colors and style!
             </p>
             <PhotoUpload
@@ -396,10 +386,8 @@ export default function HennaPage() {
           </div>
 
           {/* Body Part Selection */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-4">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Where do you want henna? <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
             <div className="grid grid-cols-2 gap-3">
@@ -498,10 +486,8 @@ export default function HennaPage() {
           </div>
 
           {/* Design Style */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-4">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Design Style <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
             <div className="grid grid-cols-2 gap-3">
@@ -524,10 +510,8 @@ export default function HennaPage() {
           </div>
 
           {/* Occasion */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-4">Occasion</h2>
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">Occasion</h2>
             <select
               value={occasion}
               onChange={(e) => setOccasion(e.target.value)}
@@ -542,10 +526,8 @@ export default function HennaPage() {
           </div>
 
           {/* Complexity Level */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-4">Complexity Level</h2>
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">Complexity Level</h2>
             <div className="space-y-3">
               {complexityLevels.map(level => (
                 <label key={level.value} className="flex items-start space-x-3 cursor-pointer p-3 rounded-lg hover:bg-gray-50">
@@ -568,10 +550,8 @@ export default function HennaPage() {
           </div>
 
           {/* Pattern Preferences */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-4">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Pattern Preferences <span className="text-sm font-semibold text-gray-600">(select all that apply)</span>
             </h2>
             <div className="grid grid-cols-2 gap-3">
@@ -594,11 +574,9 @@ export default function HennaPage() {
           </div>
 
           {/* Coverage */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-2">Coverage</h2>
-            <p className="text-sm text-black font-semibold mb-4">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">Coverage</h2>
+            <p className="text-sm text-gray-600 mb-4">
               Choose how much area you want covered with henna
             </p>
             <div className="space-y-2">
@@ -638,13 +616,11 @@ export default function HennaPage() {
           </div>
 
           {/* Location - OPTIONAL */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-2">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Find Nearby Henna Artists <span className="text-sm font-semibold text-gray-600">(optional)</span>
             </h2>
-            <p className="text-black font-semibold mb-4">
+            <p className="text-gray-600 mb-4">
               Get recommendations for henna artists and mehndi specialists near you
             </p>
             {!useLocation ? (
@@ -671,13 +647,11 @@ export default function HennaPage() {
           </div>
 
           {/* Text Description */}
-          <div className="bg-white/5 backdrop-blur-3xl border border-white/20 shadow-2xl rounded-3xl p-6" style={{
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2)'
-          }}>
-            <h2 className="text-2xl font-bold text-black mb-2">
+          <div className="bg-[#FBF6EE] border border-rose-200/60 rounded-3xl p-6 shadow-lg">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">
               Describe What You Want <span className="text-red-500">*</span>
             </h2>
-            <p className="text-black font-semibold mb-4">
+            <p className="text-gray-600 mb-4">
               Tell us about your vision! Examples: "I want traditional bridal henna with peacock motifs" or "Simple modern geometric patterns for everyday wear"
             </p>
             <textarea

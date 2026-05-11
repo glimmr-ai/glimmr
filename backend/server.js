@@ -27,6 +27,23 @@ if (!fs.existsSync(generatedDir)) {
 // Load environment variables FIRST
 dotenv.config();
 
+// ========================================
+// GOOGLE CLOUD CREDENTIALS BOOTSTRAP
+// ========================================
+// On hosts like Railway we can't mount a credentials file, so we accept
+// the service-account JSON as an env var and write it to a temp file,
+// then point GOOGLE_APPLICATION_CREDENTIALS at it so the Google SDKs work.
+if (process.env.GOOGLE_CREDENTIALS_JSON) {
+  try {
+    const credsPath = path.join(__dirname, 'google-credentials-runtime.json');
+    fs.writeFileSync(credsPath, process.env.GOOGLE_CREDENTIALS_JSON, { mode: 0o600 });
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = credsPath;
+    console.log('☁️  Google credentials loaded from GOOGLE_CREDENTIALS_JSON env var');
+  } catch (err) {
+    console.error('❌ Failed to write Google credentials from env var:', err.message);
+  }
+}
+
 // Fail fast if required environment variables are missing
 const requiredEnv = ['JWT_SECRET', 'MONGODB_URI', 'REDIS_URL'];
 const missing = requiredEnv.filter((k) => !process.env[k]);
@@ -65,7 +82,7 @@ app.use(helmet({
 // Dev gets 10x headroom so active testing doesn't burn through the bucket.
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'development' ? 1000 : 100,
+  max: 100, // 100 requests per 15 minutes per IP
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
@@ -90,7 +107,9 @@ const allowedOrigins = [
   'http://localhost:3001',
   'http://127.0.0.1:3000',
   'https://glimmr-prod.vercel.app',
-  'https://glimmr-prod-86bqrwipw-glimmr.vercel.app'
+  'https://glimmr-prod-86bqrwipw-glimmr.vercel.app',
+  'https://glimmrapp.com',
+  'https://www.glimmrapp.com'
 ];
 
 // Add production origins from environment variable
@@ -244,6 +263,7 @@ import userRoutes from './routes/user.js';
 import adminRoutes from './routes/admin.js';
 import nailsRoutes from './routes/nails.js';
 import hennaRoutes from './routes/henna.js';
+import hairdoRoutes from './routes/hairdo.js';
 import ratingsRoutes from './routes/ratings.js';
 import legalRoutes from './routes/legal.js';
 
@@ -255,6 +275,7 @@ app.use('/api/user', userRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/nails', nailsRoutes);
 app.use('/api/henna', hennaRoutes);
+app.use('/api/hairdo', hairdoRoutes);
 app.use('/api/ratings', ratingsRoutes);
 app.use('/', legalRoutes);
 

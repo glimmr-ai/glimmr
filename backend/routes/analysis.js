@@ -2,13 +2,17 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
 import User from '../models/User.js';
 import SystemSettings from '../models/SystemSettings.js';
 import { analyzeStyleWithAI } from '../services/visionAnalysis.js';
 import { compressUploadedImages, generateImageHash, generateCacheKey } from '../utils/imageProcessor.js';
 import { getCachedAnalysis, setCachedAnalysis, checkRateLimit } from '../utils/cache.js';
-import { authenticate, optionalAuth } from '../middleware/auth.js';
+import { moderateImageFile, detectFacesInImage } from '../utils/imageModeration.js';
+import { uploadFilePathToGcs } from '../utils/gcsUpload.js';
+import { optionalAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -41,6 +45,66 @@ const upload = multer({
     cb(new Error('Only image files are allowed'));
   }
 });
+
+// Auth middleware with detailed logging
+const authenticate = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+    
+    if (!authHeader) {
+      return res.status(401).json({
+        success: false,
+        message: 'No token provided'
+      });
+    }
+
+    // Extract token
+    const token = authHeader.replace('Bearer ', '');
+
+    // Check JWT_SECRET
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        success: false,
+        message: 'Server configuration error'
+      });
+    }
+
+    // Verify token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    
+    // Check if user ID exists in token
+    if (!decoded.id) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid token structure'
+      });
+    }
+
+    req.userId = decoded.id;
+    
+    next();
+  } catch (error) {
+    
+    if (error.name === 'TokenExpiredError') {
+      return res.status(401).json({
+        success: false,
+        message: 'Token expired. Please log in again.'
+      });
+    }
+    
+    if (error.name === 'JsonWebTokenError') {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid token'
+      });
+    }
+    
+    res.status(401).json({
+      success: false,
+      message: 'Authentication failed: ' + error.message
+    });
+  }
+};
 
 // GET /api/analysis/analyze - Get user's analysis history
 router.get('/analyze', authenticate, async (req, res) => {
@@ -80,19 +144,20 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
     }
 
     const isGuest = !req.userId;
+    let user = null;
     let rateLimit = null;
 
-    // TEMP DISABLED FOR TESTING — re-enable rate limiting before shipping.
-    /*
     if (!isGuest) {
       // Check rate limit (user override > subscription tier > global default)
-      const user = await User.findById(req.userId);
+      user = await User.findById(req.userId);
       let dailyLimit, windowSeconds;
 
       if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
+        // User-specific override (admin set)
         dailyLimit = user.rateLimitOverride.dailyLimit;
         windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
       } else if (user.subscription?.tier) {
+        // Subscription tier
         const tierMap = {
           'free': 'rate_limit_free_daily',
           'premium': 'rate_limit_premium_daily',
@@ -102,112 +167,232 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
         dailyLimit = await SystemSettings.getSetting(settingKey, 10);
         windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
       } else {
+        // Default to free tier
         dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
         windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
       }
 
-      if (dailyLimit !== -1) {
+      // Skip rate limit check for unlimited plans
+      if (dailyLimit === -1) {
+        console.log('✅ Unlimited plan - skipping rate limit');
+      } else {
         rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
         if (!rateLimit.allowed) {
           return res.status(429).json({
             success: false,
             message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
-            data: { limit: rateLimit.limit, resetAt: rateLimit.resetAt }
+            data: {
+              limit: rateLimit.limit,
+              resetAt: rateLimit.resetAt
+            }
           });
         }
       }
     }
-    */
 
-    const photoPaths = req.files.map(file => `/uploads/${file.filename}`);
+    // Image moderation: SafeSearch + face detection on every upload.
+    // Style analysis only makes sense for a photo containing a person — if
+    // there's no face we reject instead of letting Gemini hallucinate a
+    // face shape / skin tone / etc. from a dress or landscape photo.
+    for (const file of req.files) {
+      const mod = await moderateImageFile(file.path);
+      if (!mod.safe) {
+        // Delete all uploaded files on rejection so nothing is persisted
+        for (const f of req.files) {
+          try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(400).json({ success: false, message: mod.reason });
+      }
+      const faceCheck = await detectFacesInImage(file.path);
+      if (!faceCheck.hasFace) {
+        for (const f of req.files) {
+          try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(400).json({
+          success: false,
+          message: "We couldn't find a person in your photo. Please upload a clear photo of yourself (a selfie works great!) so we can analyze your style.",
+        });
+      }
+    }
 
     // Resolve clothing preference: per-request body wins, then user record, else none.
+    // For signed-in users, also persist the body value to their profile so future
+    // outfit/style-tips generation can read it.
     let clothingPreference = [];
     if (req.body.clothingPreference) {
       try {
         const parsed = JSON.parse(req.body.clothingPreference);
-        if (Array.isArray(parsed)) clothingPreference = parsed.filter(s => typeof s === 'string');
-      } catch {
-        // ignore malformed JSON; treat as no preference
+        if (Array.isArray(parsed)) {
+          clothingPreference = parsed.filter(s => typeof s === 'string');
+        }
+        if (!isGuest && clothingPreference.length > 0) {
+          await User.findByIdAndUpdate(req.userId, {
+            $set: { 'profile.preferences.clothingPreference': clothingPreference }
+          });
+        }
+      } catch (parseErr) {
+        console.warn('Could not parse clothingPreference:', parseErr.message);
       }
     }
     if (clothingPreference.length === 0 && !isGuest) {
-      const user = await User.findById(req.userId).select('profile.preferences.stylePreferences');
-      clothingPreference = user?.profile?.preferences?.stylePreferences ?? [];
+      const u = user ?? await User.findById(req.userId).select('profile.preferences.stylePreferences');
+      clothingPreference = u?.profile?.preferences?.stylePreferences ?? [];
     }
 
+    // Upload every photo to GCS so the URLs survive Railway redeploys.
+    // We keep the local paths around for the analyzer (which still reads
+    // from disk) and delete them at the end of the request.
+    // Guests don't get a persisted session, so we skip GCS for them and
+    // run the analyzer against local files only.
+    const localPhotoPaths = req.files.map(file => `/uploads/${file.filename}`);
+    let photoPaths;
+    if (isGuest) {
+      photoPaths = localPhotoPaths;
+    } else {
+      try {
+        photoPaths = await Promise.all(
+          req.files.map(file =>
+            uploadFilePathToGcs(file.path, { subdir: 'style-uploads', mimeType: file.mimetype })
+          )
+        );
+      } catch (err) {
+        console.error('GCS upload failed for style analysis photos:', err.message);
+        for (const f of req.files) {
+          try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(503).json({
+          success: false,
+          message: 'Could not save your photos right now. Please try again in a moment.',
+        });
+      }
+    }
+
+    // Generate cache key from image hashes
+    console.log('🔑 Generating cache key...');
     const imageHashes = await Promise.all(
       req.files.map(file => generateImageHash(file.path))
     );
     const cacheKey = generateCacheKey(imageHashes);
 
+    // Check cache first
     const cachedAnalysis = await getCachedAnalysis(cacheKey);
     if (cachedAnalysis) {
-      if (!isGuest) {
-        const session = new StyleSession({
-          userId: req.userId,
-          photos: photoPaths,
-          analysis: cachedAnalysis,
-          clothingPreference,
-          status: 'completed'
-        });
-        await session.save();
-        await User.findByIdAndUpdate(req.userId, {
-          $inc: { 'stats.totalSessions': 1, 'stats.totalPhotos': req.files.length },
-          $set: { 'stats.lastAnalysis': new Date() }
-        });
+      console.log('✅ Using cached analysis');
+
+      if (isGuest) {
         return res.status(201).json({
           success: true,
           data: {
-            sessionId: session._id,
             analysis: cachedAnalysis,
             cached: true,
-            guest: false,
-            compressionStats: req.compressionStats,
-            ...(rateLimit && { rateLimit: { remaining: rateLimit.remaining, limit: rateLimit.limit, resetAt: rateLimit.resetAt } })
+            guest: true,
+            compressionStats: req.compressionStats
           }
         });
       }
 
-      return res.status(201).json({
-        success: true,
-        data: { analysis: cachedAnalysis, cached: true, guest: true, compressionStats: req.compressionStats }
-      });
-    }
-
-    const analysis = await analyzeStyleWithAI(photoPaths, req.userId, null);
-
-    await setCachedAnalysis(cacheKey, analysis);
-
-    if (!isGuest) {
+      // Create session with cached results
       const session = new StyleSession({
         userId: req.userId,
         photos: photoPaths,
-        analysis,
+        analysis: cachedAnalysis,
         clothingPreference,
         status: 'completed'
       });
       await session.save();
+
+      // Update user stats
       await User.findByIdAndUpdate(req.userId, {
-        $inc: { 'stats.totalSessions': 1, 'stats.totalPhotos': req.files.length },
+        $inc: {
+          'stats.totalSessions': 1,
+          'stats.totalPhotos': req.files.length
+        },
         $set: { 'stats.lastAnalysis': new Date() }
       });
+
       return res.status(201).json({
         success: true,
         data: {
           sessionId: session._id,
-          analysis,
-          cached: false,
+          analysis: cachedAnalysis,
+          cached: true,
           guest: false,
           compressionStats: req.compressionStats,
-          ...(rateLimit && { rateLimit: { remaining: rateLimit.remaining, limit: rateLimit.limit, resetAt: rateLimit.resetAt } })
+          ...(rateLimit && {
+            rateLimit: {
+              remaining: rateLimit.remaining,
+              limit: rateLimit.limit,
+              resetAt: rateLimit.resetAt
+            }
+          })
         }
       });
     }
 
+    // Perform AI analysis with usage tracking
+    console.log('🤖 Starting AI style analysis...');
+
+    if (isGuest) {
+      const analysis = await analyzeStyleWithAI(localPhotoPaths, null, null);
+      await setCachedAnalysis(cacheKey, analysis);
+      return res.status(201).json({
+        success: true,
+        data: {
+          analysis,
+          cached: false,
+          guest: true,
+          compressionStats: req.compressionStats
+        }
+      });
+    }
+
+    // Create session first to get ID for tracking
+    const session = new StyleSession({
+      userId: req.userId,
+      photos: photoPaths,
+      analysis: {},
+      clothingPreference,
+      status: 'processing'
+    });
+    await session.save();
+
+    // Perform analysis with tracking
+    const analysis = await analyzeStyleWithAI(localPhotoPaths, req.userId, session._id);
+    console.log('✅ AI analysis complete');
+
+    // Cache the result
+    await setCachedAnalysis(cacheKey, analysis);
+
+    // Update session with results
+    session.analysis = analysis;
+    session.status = 'completed';
+    await session.save();
+
+    // Update user stats
+    await User.findByIdAndUpdate(req.userId, {
+      $inc: {
+        'stats.totalSessions': 1,
+        'stats.totalPhotos': req.files.length
+      },
+      $set: { 'stats.lastAnalysis': new Date() }
+    });
+
     res.status(201).json({
       success: true,
-      data: { analysis, cached: false, guest: true, compressionStats: req.compressionStats }
+      data: {
+        sessionId: session._id,
+        analysis: session.analysis,
+        cached: false,
+        guest: false,
+        compressionStats: req.compressionStats,
+        ...(rateLimit && {
+          rateLimit: {
+            remaining: rateLimit.remaining,
+            limit: rateLimit.limit,
+            resetAt: rateLimit.resetAt
+          }
+        })
+      }
     });
   } catch (error) {
     console.error(`[User: ${req.userId ?? 'guest'}] Analysis error:`, error);
@@ -215,6 +400,13 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
       success: false,
       message: 'Analysis failed: ' + error.message
     });
+  } finally {
+    // Clean up local temp files — we've already copied them to GCS.
+    if (req.files) {
+      for (const f of req.files) {
+        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+      }
+    }
   }
 });
 
@@ -276,14 +468,10 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
       });
     }
 
-    let rateLimit = null;
-
-    // TEMP DISABLED FOR TESTING — re-enable rate limiting before shipping.
-    /*
     // Check rate limit (user override > subscription tier > global default)
     const user = await User.findById(req.userId);
-    let dailyLimit, windowSeconds;
-
+    let dailyLimit, windowSeconds, rateLimit = null;
+    
     if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
       dailyLimit = user.rateLimitOverride.dailyLimit;
       windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
@@ -300,7 +488,7 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
       dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
       windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
     }
-
+    
     if (dailyLimit !== -1) {
       rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
       if (!rateLimit.allowed) {
@@ -314,7 +502,6 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
         });
       }
     }
-    */
 
     // Update session status
     session.status = 'processing';
@@ -325,16 +512,26 @@ router.post('/session/:sessionId/retry', authenticate, async (req, res) => {
     const analysis = await analyzeStyleWithAI(session.photos, req.userId, session._id);
     console.log('✅ Retry analysis complete');
 
-    // Generate cache key and cache the new result
-    const fs = await import('fs/promises');
-    const imageHashes = await Promise.all(
-      session.photos.map(async (photoPath) => {
-        const fullPath = path.join(process.cwd(), photoPath.substring(1)); // Remove leading /
-        return generateImageHash(fullPath);
-      })
-    );
-    const cacheKey = generateCacheKey(imageHashes);
-    await setCachedAnalysis(cacheKey, analysis);
+    // Best-effort cache refresh. session.photos may be remote GCS URLs now,
+    // so we hash the fetched bytes instead of reading from the local disk.
+    try {
+      const imageHashes = await Promise.all(
+        session.photos.map(async (photoPath) => {
+          if (/^https?:\/\//i.test(photoPath)) {
+            const resp = await fetch(photoPath);
+            if (!resp.ok) throw new Error(`fetch ${resp.status}`);
+            const buf = Buffer.from(await resp.arrayBuffer());
+            return crypto.createHash('sha256').update(buf).digest('hex');
+          }
+          const fullPath = path.join(process.cwd(), photoPath.replace(/^\//, ''));
+          return generateImageHash(fullPath);
+        })
+      );
+      const cacheKey = generateCacheKey(imageHashes);
+      await setCachedAnalysis(cacheKey, analysis);
+    } catch (cacheErr) {
+      console.warn('Retry cache refresh skipped:', cacheErr.message);
+    }
 
     // Update session with new results
     session.analysis = analysis;
@@ -384,9 +581,11 @@ router.delete('/session/:sessionId', authenticate, async (req, res) => {
       });
     }
 
-    // Delete associated files
+    // Delete associated local files. GCS-hosted photos are left in place
+    // (cheap, and other sessions may reference them via the hash cache).
     session.photos.forEach(photoPath => {
-      const fullPath = path.join(process.cwd(), photoPath);
+      if (/^https?:\/\//i.test(photoPath)) return;
+      const fullPath = path.join(process.cwd(), photoPath.replace(/^\//, ''));
       if (fs.existsSync(fullPath)) {
         fs.unlinkSync(fullPath);
       }

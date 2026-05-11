@@ -1,64 +1,11 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
+import User from '../models/User.js';
 import { generateAIOutfitRecommendations, generateAIProductRecommendations, determineAgeGroup } from '../services/aiRecommendations.js';
 import { enrichProductsWithAmazon, generateAmazonSearchUrl } from '../services/amazonProducts.js';
 
 const router = express.Router();
-
-const STOPWORDS = new Set([
-  'a', 'an', 'the', 'and', 'or', 'with', 'for', 'of', 'in', 'on',
-  'mens', 'womens', 'boys', 'girls', 'unisex',
-]);
-
-function tokenize(str) {
-  return String(str ?? '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(t => t.length > 2 && !STOPWORDS.has(t));
-}
-
-function attachOutfitImages(outfits, products) {
-  if (!Array.isArray(outfits) || !Array.isArray(products) || products.length === 0) {
-    return outfits;
-  }
-
-  const productsWithImages = products.filter(p => p?.imageUrl);
-  if (productsWithImages.length === 0) return outfits;
-
-  const productHaystacks = productsWithImages.map(p => ({
-    product: p,
-    tokens: new Set([
-      ...tokenize(p.name),
-      ...tokenize(p.category),
-      ...(Array.isArray(p.searchTerms) ? p.searchTerms.flatMap(tokenize) : []),
-    ]),
-  }));
-
-  return outfits.map(outfit => {
-    if (outfit?.imageUrl) return outfit;
-
-    const items = Array.isArray(outfit?.items) ? outfit.items : [];
-    let bestMatch = null;
-    let bestScore = 0;
-
-    for (const item of items) {
-      const itemTokens = tokenize(item);
-      if (itemTokens.length === 0) continue;
-
-      for (const { product, tokens } of productHaystacks) {
-        const overlap = itemTokens.filter(t => tokens.has(t)).length;
-        if (overlap > bestScore) {
-          bestScore = overlap;
-          bestMatch = product;
-        }
-      }
-    }
-
-    const chosen = bestMatch ?? productsWithImages[0];
-    return { ...outfit, imageUrl: chosen.imageUrl };
-  });
-}
 
 // Auth middleware
 const authenticate = async (req, res, next) => {
@@ -105,13 +52,16 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
       });
     }
 
-    const clothingPreference = Array.isArray(session.clothingPreference) ? session.clothingPreference : [];
+    // Fetch user's clothing preference to inject into prompts.
+    // No preference = Western default (existing behavior unchanged).
+    const user = await User.findById(req.userId);
+    const clothingPref = user?.profile?.preferences?.clothingPreference || [];
 
     // Generate AI-powered outfit recommendations
-    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId, clothingPreference);
+    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref });
 
     // Generate AI-powered product recommendations
-    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId, clothingPreference);
+    const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref });
 
     // Enrich products with Amazon data (prices, images, links)
     let products;
@@ -130,12 +80,9 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
       }));
     }
 
-    // Attach product images to outfits as thumbnails
-    const outfitsWithImages = attachOutfitImages(outfits, products);
-
     // Update session with recommendations
     session.recommendations = {
-      outfits: outfitsWithImages,
+      outfits,
       products,
       generatedAt: new Date()
     };
@@ -226,10 +173,8 @@ router.post('/refresh/:sessionId', authenticate, async (req, res) => {
       }));
     }
 
-    const outfitsWithImages = attachOutfitImages(outfits, products);
-
     session.recommendations = {
-      outfits: outfitsWithImages,
+      outfits,
       products,
       generatedAt: new Date()
     };
