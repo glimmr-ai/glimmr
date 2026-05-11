@@ -245,6 +245,7 @@ import adminRoutes from './routes/admin.js';
 import nailsRoutes from './routes/nails.js';
 import hennaRoutes from './routes/henna.js';
 import ratingsRoutes from './routes/ratings.js';
+import legalRoutes from './routes/legal.js';
 
 // Use routes
 app.use('/api/auth', authRoutes);
@@ -255,6 +256,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/nails', nailsRoutes);
 app.use('/api/henna', hennaRoutes);
 app.use('/api/ratings', ratingsRoutes);
+app.use('/', legalRoutes);
 
 // ========================================
 // ERROR HANDLERS
