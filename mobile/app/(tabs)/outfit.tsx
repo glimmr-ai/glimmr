@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
-import Card from '@/components/ui/Card';
 import Heading from '@/components/ui/Heading';
 import Text from '@/components/ui/Text';
 import Button from '@/components/ui/Button';
@@ -97,19 +96,6 @@ export default function OutfitScreen() {
         </Text>
       </View>
 
-      <View style={s.section}>
-        <Text variant="label" color="softUmber">Trending</Text>
-        <Card variant="default" padded={false} onPress={() => {}}>
-          <View style={s.trendingRow}>
-            <View style={s.trendingPlaceholder} />
-            <View style={s.trendingText}>
-              <Text variant="label" color="terracotta">trending</Text>
-              <Heading level={3}>The linen edit for summer</Heading>
-            </View>
-          </View>
-        </Card>
-      </View>
-
       <View style={s.bottomPad} />
     </Screen>
   );
@@ -123,19 +109,6 @@ const s = StyleSheet.create({
   },
   gap: {
     height: spacing.xs,
-  },
-  trendingRow: {
-    flexDirection: 'row',
-    height: 100,
-  },
-  trendingPlaceholder: {
-    width: 100,
-    backgroundColor: colors.warmBeige,
-  },
-  trendingText: {
-    flex: 1,
-    padding: spacing.md,
-    gap: spacing.xs,
   },
   bottomPad: {
     height: spacing.xl,
