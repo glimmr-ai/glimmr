@@ -78,10 +78,11 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false, // Allow embedded content
 }));
 
-// Global rate limiter (prevent DDoS)
+// Global rate limiter (prevent DDoS).
+// Dev gets 10x headroom so active testing doesn't burn through the bucket.
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 100 : 1000, // 100 in prod, 1000 in dev
+  max: 100, // 100 requests per 15 minutes per IP
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
@@ -262,8 +263,9 @@ import userRoutes from './routes/user.js';
 import adminRoutes from './routes/admin.js';
 import nailsRoutes from './routes/nails.js';
 import hennaRoutes from './routes/henna.js';
-import ratingsRoutes from './routes/ratings.js';
 import hairdoRoutes from './routes/hairdo.js';
+import ratingsRoutes from './routes/ratings.js';
+import legalRoutes from './routes/legal.js';
 
 // Use routes
 app.use('/api/auth', authRoutes);
@@ -273,8 +275,9 @@ app.use('/api/user', userRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/nails', nailsRoutes);
 app.use('/api/henna', hennaRoutes);
-app.use('/api/ratings', ratingsRoutes);
 app.use('/api/hairdo', hairdoRoutes);
+app.use('/api/ratings', ratingsRoutes);
+app.use('/', legalRoutes);
 
 // ========================================
 // ERROR HANDLERS

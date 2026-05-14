@@ -69,6 +69,9 @@ const styleSessionSchema = new mongoose.Schema({
       default: 75
     }
   },
+  clothingPreference: [{
+    type: String
+  }],
   recommendations: {
     outfits: [{
       id: String,

@@ -53,6 +53,7 @@ router.post('/register', async (req, res) => {
           email: user.email,
           name: user.profile.name,
           role: user.role || 'user',
+          stylePreferences: user.profile?.preferences?.stylePreferences ?? [],
           createdAt: user.createdAt
         }
       }
@@ -115,6 +116,7 @@ router.post('/login', async (req, res) => {
           email: user.email,
           name: user.profile?.name || user.email.split('@')[0],
           role: user.role || 'user',
+          stylePreferences: user.profile?.preferences?.stylePreferences ?? [],
           createdAt: user.createdAt
         }
       }

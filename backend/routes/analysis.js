@@ -12,6 +12,7 @@ import { compressUploadedImages, generateImageHash, generateCacheKey } from '../
 import { getCachedAnalysis, setCachedAnalysis, checkRateLimit } from '../utils/cache.js';
 import { moderateImageFile, detectFacesInImage } from '../utils/imageModeration.js';
 import { uploadFilePathToGcs } from '../utils/gcsUpload.js';
+import { optionalAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -132,8 +133,8 @@ router.get('/analyze', authenticate, async (req, res) => {
   }
 });
 
-// POST /api/analysis/analyze - Analyze uploaded photos
-router.post('/analyze', authenticate, upload.array('photos', 10), compressUploadedImages(1024, 85), async (req, res) => {
+// POST /api/analysis/analyze - Analyze uploaded photos (guests allowed)
+router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUploadedImages(1024, 85), async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({
@@ -142,44 +143,50 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       });
     }
 
-    // Check rate limit (user override > subscription tier > global default)
-    const user = await User.findById(req.userId);
-    let dailyLimit, windowSeconds, rateLimit = null;
-    
-    if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
-      // User-specific override (admin set)
-      dailyLimit = user.rateLimitOverride.dailyLimit;
-      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
-    } else if (user.subscription?.tier) {
-      // Subscription tier
-      const tierMap = {
-        'free': 'rate_limit_free_daily',
-        'premium': 'rate_limit_premium_daily',
-        'pro': 'rate_limit_pro_daily'
-      };
-      const settingKey = tierMap[user.subscription.tier] || 'rate_limit_free_daily';
-      dailyLimit = await SystemSettings.getSetting(settingKey, 10);
-      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
-    } else {
-      // Default to free tier
-      dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
-      windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
-    }
-    
-    // Skip rate limit check for unlimited plans
-    if (dailyLimit === -1) {
-      console.log('✅ Unlimited plan - skipping rate limit');
-    } else {
-      rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
-      if (!rateLimit.allowed) {
-        return res.status(429).json({
-          success: false,
-          message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
-          data: {
-            limit: rateLimit.limit,
-            resetAt: rateLimit.resetAt
-          }
-        });
+    const isGuest = !req.userId;
+    let user = null;
+    let rateLimit = null;
+
+    if (!isGuest) {
+      // Check rate limit (user override > subscription tier > global default)
+      user = await User.findById(req.userId);
+      let dailyLimit, windowSeconds;
+
+      if (user.rateLimitOverride?.enabled && user.rateLimitOverride.dailyLimit) {
+        // User-specific override (admin set)
+        dailyLimit = user.rateLimitOverride.dailyLimit;
+        windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+      } else if (user.subscription?.tier) {
+        // Subscription tier
+        const tierMap = {
+          'free': 'rate_limit_free_daily',
+          'premium': 'rate_limit_premium_daily',
+          'pro': 'rate_limit_pro_daily'
+        };
+        const settingKey = tierMap[user.subscription.tier] || 'rate_limit_free_daily';
+        dailyLimit = await SystemSettings.getSetting(settingKey, 10);
+        windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+      } else {
+        // Default to free tier
+        dailyLimit = await SystemSettings.getSetting('rate_limit_free_daily', 10);
+        windowSeconds = await SystemSettings.getSetting('rate_limit_window_seconds', 86400);
+      }
+
+      // Skip rate limit check for unlimited plans
+      if (dailyLimit === -1) {
+        console.log('✅ Unlimited plan - skipping rate limit');
+      } else {
+        rateLimit = await checkRateLimit(req.userId, dailyLimit, windowSeconds);
+        if (!rateLimit.allowed) {
+          return res.status(429).json({
+            success: false,
+            message: `Rate limit exceeded. You can analyze ${rateLimit.limit} photos per day. Try again after ${rateLimit.resetAt.toLocaleString()}.`,
+            data: {
+              limit: rateLimit.limit,
+              resetAt: rateLimit.resetAt
+            }
+          });
+        }
       }
     }
 
@@ -208,41 +215,56 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       }
     }
 
-    // Save clothing preference to user profile if provided.
-    // This is read later by outfit/style-tips generation to tailor prompts.
+    // Resolve clothing preference: per-request body wins, then user record, else none.
+    // For signed-in users, also persist the body value to their profile so future
+    // outfit/style-tips generation can read it.
+    let clothingPreference = [];
     if (req.body.clothingPreference) {
       try {
-        const prefs = JSON.parse(req.body.clothingPreference);
-        if (Array.isArray(prefs) && prefs.length > 0) {
+        const parsed = JSON.parse(req.body.clothingPreference);
+        if (Array.isArray(parsed)) {
+          clothingPreference = parsed.filter(s => typeof s === 'string');
+        }
+        if (!isGuest && clothingPreference.length > 0) {
           await User.findByIdAndUpdate(req.userId, {
-            $set: { 'profile.preferences.clothingPreference': prefs }
+            $set: { 'profile.preferences.clothingPreference': clothingPreference }
           });
         }
       } catch (parseErr) {
         console.warn('Could not parse clothingPreference:', parseErr.message);
       }
     }
+    if (clothingPreference.length === 0 && !isGuest) {
+      const u = user ?? await User.findById(req.userId).select('profile.preferences.stylePreferences');
+      clothingPreference = u?.profile?.preferences?.stylePreferences ?? [];
+    }
 
     // Upload every photo to GCS so the URLs survive Railway redeploys.
     // We keep the local paths around for the analyzer (which still reads
     // from disk) and delete them at the end of the request.
+    // Guests don't get a persisted session, so we skip GCS for them and
+    // run the analyzer against local files only.
     const localPhotoPaths = req.files.map(file => `/uploads/${file.filename}`);
     let photoPaths;
-    try {
-      photoPaths = await Promise.all(
-        req.files.map(file =>
-          uploadFilePathToGcs(file.path, { subdir: 'style-uploads', mimeType: file.mimetype })
-        )
-      );
-    } catch (err) {
-      console.error('GCS upload failed for style analysis photos:', err.message);
-      for (const f of req.files) {
-        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+    if (isGuest) {
+      photoPaths = localPhotoPaths;
+    } else {
+      try {
+        photoPaths = await Promise.all(
+          req.files.map(file =>
+            uploadFilePathToGcs(file.path, { subdir: 'style-uploads', mimeType: file.mimetype })
+          )
+        );
+      } catch (err) {
+        console.error('GCS upload failed for style analysis photos:', err.message);
+        for (const f of req.files) {
+          try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(503).json({
+          success: false,
+          message: 'Could not save your photos right now. Please try again in a moment.',
+        });
       }
-      return res.status(503).json({
-        success: false,
-        message: 'Could not save your photos right now. Please try again in a moment.',
-      });
     }
 
     // Generate cache key from image hashes
@@ -256,19 +278,32 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
     const cachedAnalysis = await getCachedAnalysis(cacheKey);
     if (cachedAnalysis) {
       console.log('✅ Using cached analysis');
-      
+
+      if (isGuest) {
+        return res.status(201).json({
+          success: true,
+          data: {
+            analysis: cachedAnalysis,
+            cached: true,
+            guest: true,
+            compressionStats: req.compressionStats
+          }
+        });
+      }
+
       // Create session with cached results
       const session = new StyleSession({
         userId: req.userId,
         photos: photoPaths,
         analysis: cachedAnalysis,
+        clothingPreference,
         status: 'completed'
       });
       await session.save();
 
       // Update user stats
       await User.findByIdAndUpdate(req.userId, {
-        $inc: { 
+        $inc: {
           'stats.totalSessions': 1,
           'stats.totalPhotos': req.files.length
         },
@@ -281,6 +316,7 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
           sessionId: session._id,
           analysis: cachedAnalysis,
           cached: true,
+          guest: false,
           compressionStats: req.compressionStats,
           ...(rateLimit && {
             rateLimit: {
@@ -295,16 +331,31 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
 
     // Perform AI analysis with usage tracking
     console.log('🤖 Starting AI style analysis...');
-    
+
+    if (isGuest) {
+      const analysis = await analyzeStyleWithAI(localPhotoPaths, null, null);
+      await setCachedAnalysis(cacheKey, analysis);
+      return res.status(201).json({
+        success: true,
+        data: {
+          analysis,
+          cached: false,
+          guest: true,
+          compressionStats: req.compressionStats
+        }
+      });
+    }
+
     // Create session first to get ID for tracking
     const session = new StyleSession({
       userId: req.userId,
       photos: photoPaths,
       analysis: {},
+      clothingPreference,
       status: 'processing'
     });
     await session.save();
-    
+
     // Perform analysis with tracking
     const analysis = await analyzeStyleWithAI(localPhotoPaths, req.userId, session._id);
     console.log('✅ AI analysis complete');
@@ -319,7 +370,7 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
 
     // Update user stats
     await User.findByIdAndUpdate(req.userId, {
-      $inc: { 
+      $inc: {
         'stats.totalSessions': 1,
         'stats.totalPhotos': req.files.length
       },
@@ -332,6 +383,7 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
         sessionId: session._id,
         analysis: session.analysis,
         cached: false,
+        guest: false,
         compressionStats: req.compressionStats,
         ...(rateLimit && {
           rateLimit: {
@@ -343,7 +395,7 @@ router.post('/analyze', authenticate, upload.array('photos', 10), compressUpload
       }
     });
   } catch (error) {
-    console.error(`[User: ${req.userId}] Analysis error:`, error);
+    console.error(`[User: ${req.userId ?? 'guest'}] Analysis error:`, error);
     res.status(500).json({
       success: false,
       message: 'Analysis failed: ' + error.message

@@ -47,6 +47,15 @@ coverage/
 .npm
 .eslintcache
 
+# Large media (host externally, e.g. Cloudinary/S3)
+frontend/public/videos/*.mov
+frontend/public/videos/*.mp4
+
+# Local-only admin and manual test scripts
+backend/create-unlimited-user.js
+backend/test-api-calls.js
+backend/test-etsy-rapidapi.js
+
 # TypeScript build cache
 tsconfig.tsbuildinfo
 **/tsconfig.tsbuildinfo
