@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Shirt, PenLine, Hand, Scissors, Clock } from 'lucide-react-native';
+import { Shirt, Hand, Sparkles, Scissors, Clock } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, featureAccent, typography } from '@/lib/theme';
 
@@ -10,15 +10,16 @@ interface Tab {
   name: TabName;
   label: string;
   Icon: React.ComponentType<{ size: number; color: string; fill?: string }>;
-  accent: string;
 }
 
+const ACTIVE_COLOR = featureAccent.outfit.primary;
+
 const TABS: Tab[] = [
-  { name: 'outfit',   label: 'Outfit',   Icon: Shirt,    accent: featureAccent.outfit.primary },
-  { name: 'henna',    label: 'Henna',    Icon: PenLine,  accent: featureAccent.henna.primary },
-  { name: 'nails',    label: 'Nails',    Icon: Hand,     accent: featureAccent.nails.primary },
-  { name: 'hairdo',   label: 'Hairdo',   Icon: Scissors, accent: featureAccent.hairdo.primary },
-  { name: 'history',  label: 'History',  Icon: Clock,    accent: colors.mutedUmber },
+  { name: 'outfit',   label: 'Outfit',   Icon: Shirt    },
+  { name: 'henna',    label: 'Henna',    Icon: Hand     },
+  { name: 'nails',    label: 'Nails',    Icon: Sparkles },
+  { name: 'hairdo',   label: 'Hairdo',   Icon: Scissors },
+  { name: 'history',  label: 'History',  Icon: Clock    },
 ];
 
 interface TabBarProps {
@@ -31,9 +32,9 @@ export default function TabBar({ activeTab, onTabPress }: TabBarProps) {
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
-      {TABS.map(({ name, label, Icon, accent }) => {
+      {TABS.map(({ name, label, Icon }) => {
         const isActive = activeTab === name;
-        const color = isActive ? accent : colors.mutedUmber;
+        const color = isActive ? ACTIVE_COLOR : colors.mutedUmber;
 
         return (
           <Pressable
