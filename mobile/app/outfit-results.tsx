@@ -232,6 +232,11 @@ export default function OutfitResultsScreen() {
 
           {!loading && outfits.length > 0 && (
             <View style={s.cardList}>
+              <View style={s.disclaimer}>
+                <Text variant="caption" color="textSecondary" align="center">
+                  Some images are AI-generated previews where product photos aren't available. Tap items to shop real products.
+                </Text>
+              </View>
               {outfits.map((outfit, i) => (
                 <OutfitCard key={outfit.id ?? i} outfit={outfit} accent={accent} />
               ))}
@@ -716,6 +721,11 @@ const s = StyleSheet.create({
   cardList: {
     paddingHorizontal: spacing.lg,
     gap: spacing.lg,
+  },
+  disclaimer: {
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.xs,
+    opacity: 0.85,
   },
   outfitImage: {
     width: '100%',
