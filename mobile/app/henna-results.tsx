@@ -80,6 +80,36 @@ const STYLE_OPTIONS = [
   { value: 'minimalist', label: 'Minimalist' },
 ] as const;
 
+// Flat pattern presets. ids MUST match backend PATTERN_LABELS keys
+// (backend/routes/henna.js buildCustomizedEditPrompt) so they resolve to
+// real motif names in the edit prompt. Sent as customization.globalPatterns
+// — mobile intentionally has no per-zone editor (desktop-only).
+const PATTERN_OPTIONS = [
+  { value: 'mandala', label: 'Mandala' },
+  { value: 'paisley', label: 'Paisley' },
+  { value: 'lotus', label: 'Lotus' },
+  { value: 'peacock', label: 'Peacock' },
+  { value: 'elephant', label: 'Elephant' },
+  { value: 'mango', label: 'Mango' },
+  { value: 'sun', label: 'Sun' },
+  { value: 'moon', label: 'Moon & Stars' },
+  { value: 'butterfly', label: 'Butterfly' },
+  { value: 'bird', label: 'Bird' },
+  { value: 'vine', label: 'Vines' },
+  { value: 'floral', label: 'Floral' },
+  { value: 'rose', label: 'Rose' },
+  { value: 'bells', label: 'Bells' },
+  { value: 'fish', label: 'Fish' },
+  { value: 'kalash', label: 'Kalash' },
+  { value: 'geometric', label: 'Geometric' },
+  { value: 'dots', label: 'Dots' },
+  { value: 'leaves', label: 'Leaves' },
+  { value: 'arabic_trail', label: 'Arabic Trail' },
+  { value: 'swirl', label: 'Swirls' },
+  { value: 'checks', label: 'Checkered' },
+  { value: 'jaali', label: 'Jaali/Mesh' },
+] as const;
+
 export default function HennaResultsScreen() {
   const { designId } = useLocalSearchParams<{ designId: string }>();
   const [designs, setDesigns] = useState<HennaSuggestedDesign[]>([]);
@@ -465,12 +495,14 @@ function CustomizerModal({
 }) {
   const [density, setDensity] = useState<string>('moderate');
   const [styles, setStyles] = useState<string[]>(['traditional']);
+  const [patterns, setPatterns] = useState<string[]>([]);
   const [customText, setCustomText] = useState('');
 
   useEffect(() => {
     if (visible) {
       setDensity('moderate');
       setStyles(currentDesign?.culturalOrigin ? [currentDesign.culturalOrigin] : ['traditional']);
+      setPatterns([]);
       setCustomText('');
     }
   }, [visible, currentDesign?.culturalOrigin]);
@@ -479,11 +511,16 @@ function CustomizerModal({
     setStyles(prev => prev.includes(value) ? prev.filter(s => s !== value) : [...prev, value]);
   }
 
+  function togglePattern(value: string) {
+    setPatterns(prev => prev.includes(value) ? prev.filter(p => p !== value) : [...prev, value]);
+  }
+
   function handleApplyPress() {
     onApply({
       zones: {},
       density,
       styles,
+      globalPatterns: patterns,
       customText: customText.trim(),
     });
   }
@@ -541,6 +578,25 @@ function CustomizerModal({
                   label={opt.label}
                   selected={styles.includes(opt.value)}
                   onPress={() => toggleStyle(opt.value)}
+                  feature="henna"
+                  size="small"
+                />
+              ))}
+            </View>
+          </View>
+
+          <View style={s.modalSection}>
+            <Text variant="label" color="softUmber">Patterns</Text>
+            <Text variant="caption" color="textMuted">
+              Add motifs to weave into the design. Leave empty to keep it as-is.
+            </Text>
+            <View style={s.chipsWrap}>
+              {PATTERN_OPTIONS.map(opt => (
+                <Chip
+                  key={opt.value}
+                  label={opt.label}
+                  selected={patterns.includes(opt.value)}
+                  onPress={() => togglePattern(opt.value)}
                   feature="henna"
                   size="small"
                 />

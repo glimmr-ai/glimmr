@@ -896,6 +896,13 @@ function buildCustomizedEditPrompt(originalDesign, customization) {
     modifications.push(DENSITY_DESC[density] || `Adjust density to: ${density}`);
   }
 
+  // Flat (non-zonal) pattern selection — used by the mobile customizer, which
+  // does not expose the per-zone editor. Applied across the whole design.
+  if (Array.isArray(globalPatterns) && globalPatterns.length > 0) {
+    const patternNames = globalPatterns.map(p => resolvePatternLabel(p)).join(', ');
+    modifications.push(`Incorporate these patterns/motifs throughout the design where they fit naturally: ${patternNames}`);
+  }
+
   // Collect which zones are being changed vs untouched
   const zoneEntries = Object.entries(zones).filter(([, pats]) => pats.length > 0);
   const editedZoneNames = [];

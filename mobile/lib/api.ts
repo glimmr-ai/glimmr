@@ -479,6 +479,9 @@ export interface HennaCustomization {
   density: string;
   styles: string[];
   customText: string;
+  // Flat pattern selection (mobile has no per-zone editor). Backend resolves
+  // these ids via PATTERN_LABELS in buildCustomizedEditPrompt.
+  globalPatterns?: string[];
 }
 
 export interface HennaRegenerateResponse {
