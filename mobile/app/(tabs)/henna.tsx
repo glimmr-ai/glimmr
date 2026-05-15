@@ -19,7 +19,14 @@ import { analyzeHenna, ApiError, getMyHennaDesigns, HennaDesignListItem } from '
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
 const OCCASIONS = ['Wedding', 'Festival', 'Eid', 'Diwali', 'Casual', 'Other'] as const;
-const COVERAGE = ['Light', 'Medium', 'Full'] as const;
+// Values must match the backend coverage enum (backend/routes/henna.js DENSITY_DESC).
+// Labels mirror the customizer's density chips for cross-screen consistency.
+const COVERAGE = [
+  { value: 'minimal', label: 'Minimal' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'dense', label: 'Dense' },
+  { value: 'bridal_full', label: 'Bridal full' },
+] as const;
 
 const BODY_PARTS: ReadonlyArray<{
   value: string;
@@ -113,7 +120,7 @@ const PATTERNS = [
 ] as const;
 
 type Occasion = typeof OCCASIONS[number];
-type Coverage = typeof COVERAGE[number];
+type Coverage = typeof COVERAGE[number]['value'];
 
 export default function HennaScreen() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -405,8 +412,8 @@ export default function HennaScreen() {
         <Text variant="label" color="softUmber">Coverage</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
           {COVERAGE.map(c => (
-            <Chip key={c} label={c} selected={coverage === c}
-              onPress={() => setCoverage(prev => prev === c ? null : c)} feature="henna" />
+            <Chip key={c.value} label={c.label} selected={coverage === c.value}
+              onPress={() => setCoverage(prev => prev === c.value ? null : c.value)} feature="henna" />
           ))}
         </ScrollView>
       </View>
