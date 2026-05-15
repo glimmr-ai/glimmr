@@ -176,7 +176,7 @@ function ArtistCard({ artist, accent }: { artist: HennaArtistRec; accent: string
           {artist.instagramUrl ? (
             <Pressable onPress={() => open(artist.instagramUrl)} style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.85 }]}>
               <AtSign size={16} color={accent} />
-              <Text variant="bodySmallMedium" color="amethyst">AtSign</Text>
+              <Text variant="bodySmallMedium" color="amethyst">Instagram</Text>
             </Pressable>
           ) : null}
           {artist.googleMapsUrl ? (
