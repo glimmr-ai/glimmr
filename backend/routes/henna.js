@@ -209,6 +209,14 @@ router.post('/analyze', authenticate, upload.fields([
       customCoverage
     } = req.body;
 
+    // Parse predefined options early so the user's custom "Other" placement
+    // free text gets the same moderation as the main description below.
+    const options = predefinedOptions ? JSON.parse(predefinedOptions) : null;
+    const otherPlacement =
+      Array.isArray(options?.bodyParts) && options.bodyParts.includes('other')
+        ? capCustomText((options?.otherBodyPartDescription || '').trim(), 200)
+        : '';
+
     // Validate text description (required)
     if (!textDescription || textDescription.trim().length === 0) {
       return res.status(400).json({
@@ -221,7 +229,7 @@ router.post('/analyze', authenticate, upload.fields([
     // we spend time/money on AI analysis. The vision analysis pipeline still
     // runs its own check (defense in depth).
     const cappedTextDescription = capCustomText(textDescription, 2000);
-    const earlyModeration = moderateFields([cappedTextDescription]);
+    const earlyModeration = moderateFields([cappedTextDescription, otherPlacement]);
     if (!earlyModeration.safe) {
       console.warn(`[User: ${req.userId}] Henna create blocked (${earlyModeration.category})`);
       return res.status(400).json({
@@ -245,9 +253,14 @@ router.post('/analyze', authenticate, upload.fields([
       });
     }
 
-    // Parse JSON fields
-    const options = predefinedOptions ? JSON.parse(predefinedOptions) : null;
+    // Parse remaining JSON fields (options parsed earlier for moderation)
     const location = userLocation ? JSON.parse(userLocation) : null;
+
+    // Fold the custom "Other" placement into the text that actually reaches
+    // the prompts (analysis + image generation). Empty unless 'other' chosen.
+    const effectiveTextDescription = otherPlacement
+      ? `${textDescription}\n\nHenna placement (custom area): ${otherPlacement}`
+      : textDescription;
 
     // Get photo paths
     const photoPaths = req.files?.photos ? req.files.photos.map(file => file.path) : [];
@@ -269,7 +282,7 @@ router.post('/analyze', authenticate, upload.fields([
       photoPaths,
       bodyPartPhotoPaths,
       outfitPhotoPaths,
-      textDescription,
+      textDescription: effectiveTextDescription,
       predefinedOptions: options,
       userId: req.userId,
       sessionId
@@ -334,7 +347,7 @@ router.post('/analyze', authenticate, upload.fields([
         coverage: options?.coverage || coverage || '',
         customCoverage: options?.customCoverage || customCoverage || '',
         bodyPartDetails: options?.bodyPartDetails || {}, // Pass granular body part selections
-        userTextDescription: textDescription // Pass original user text for coverage/density keywords
+        userTextDescription: effectiveTextDescription // User text (+ custom 'Other' placement) for coverage/density keywords
       }
     );
 

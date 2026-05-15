@@ -247,6 +247,7 @@ export interface HennaAnalyzeOptions {
   customCoverage?: string;
   bodyParts?: string[];
   bodyPartDetails?: { [bodyPart: string]: string[] };
+  otherBodyPartDescription?: string;
   designStyle?: string[];
   complexity?: string;
   patterns?: string[];
@@ -288,6 +289,9 @@ export async function analyzeHenna(
   }
   if (options?.bodyPartDetails && Object.keys(options.bodyPartDetails).length > 0) {
     predefined.bodyPartDetails = options.bodyPartDetails;
+  }
+  if (options?.otherBodyPartDescription && options.otherBodyPartDescription.trim()) {
+    predefined.otherBodyPartDescription = options.otherBodyPartDescription.trim();
   }
   if (options?.designStyle && options.designStyle.length > 0) {
     predefined.designStyle = options.designStyle;

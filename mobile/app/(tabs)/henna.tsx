@@ -134,6 +134,7 @@ export default function HennaScreen() {
   const [complexity, setComplexity] = useState<string | null>(null);
   const [patterns, setPatterns] = useState<string[]>([]);
   const [customCoverage, setCustomCoverage] = useState('');
+  const [otherBodyPartDescription, setOtherBodyPartDescription] = useState('');
   const [city, setCity] = useState('');
   const [inspirationPhotos, setInspirationPhotos] = useState<string[]>([]);
   const [outfitPhotos, setOutfitPhotos] = useState<string[]>([]);
@@ -195,6 +196,10 @@ export default function HennaScreen() {
         occasion: occasion ?? undefined,
         bodyParts: bodyParts.length > 0 ? bodyParts : undefined,
         bodyPartDetails: Object.keys(cleanedDetails).length > 0 ? cleanedDetails : undefined,
+        otherBodyPartDescription:
+          bodyParts.includes('other') && otherBodyPartDescription.trim()
+            ? otherBodyPartDescription.trim()
+            : undefined,
         designStyle: designStyles.length > 0 ? [...designStyles] : undefined,
         complexity: complexity ?? undefined,
         patterns: patterns.length > 0 ? [...patterns] : undefined,
@@ -348,6 +353,18 @@ export default function HennaScreen() {
             </View>
           );
         })}
+
+        {bodyParts.includes('other') && (
+          <View style={s.detailsBlock}>
+            <Input
+              label="Describe where you want henna"
+              placeholder="e.g. shoulder, neck, belly, thigh"
+              value={otherBodyPartDescription}
+              onChangeText={setOtherBodyPartDescription}
+              multiline
+            />
+          </View>
+        )}
       </View>
 
       <View style={s.section}>
