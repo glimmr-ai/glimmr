@@ -550,10 +550,18 @@ export async function customizeHennaDesign(
   };
 }
 
+export interface NailUserLocation {
+  city?: string;
+  zipCode?: string;
+  lat?: number;
+  lng?: number;
+  radius?: number;
+}
+
 export async function analyzeNails(
   description: string,
   photoUri?: string,
-  options?: { shape?: string; length?: string }
+  options?: { shape?: string; length?: string; userLocation?: NailUserLocation }
 ): Promise<NailsResponse> {
   const form = new FormData();
   form.append('textDescription', description);
@@ -566,7 +574,16 @@ export async function analyzeNails(
     } as unknown as Blob);
   }
 
-  if (options) form.append('predefinedOptions', JSON.stringify(options));
+  const predefined: Record<string, unknown> = {};
+  if (options?.shape) predefined.shape = options.shape;
+  if (options?.length) predefined.length = options.length;
+  if (Object.keys(predefined).length > 0) {
+    form.append('predefinedOptions', JSON.stringify(predefined));
+  }
+
+  if (options?.userLocation) {
+    form.append('userLocation', JSON.stringify(options.userLocation));
+  }
 
   return request<NailsResponse>('/api/nails/analyze', {
     method: 'POST',

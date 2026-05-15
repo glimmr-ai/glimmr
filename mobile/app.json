@@ -30,7 +30,9 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -45,6 +47,12 @@
         {
           "photosPermission": "Glimmr accesses your photos to analyse your outfit style.",
           "cameraPermission": "Glimmr uses your camera to photograph your outfit for AI style recommendations."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Glimmr uses your location to find nail salons near you."
         }
       ]
     ],

@@ -77,7 +77,7 @@ export default function NailsSalonsScreen() {
       {!loading && !error && salons.length === 0 && (
         <View style={s.errorBox}>
           <Text variant="body" color="textSecondary" align="center">
-            Add a city when you generate a design to find salons near you.
+            Tap "Use my location" or enter a city when generating a design to see salons near you.
           </Text>
         </View>
       )}

@@ -2,7 +2,8 @@ import React, { useCallback, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Menu } from 'lucide-react-native';
+import { Check, MapPin, Menu } from 'lucide-react-native';
+import * as Location from 'expo-location';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
 import Heading from '@/components/ui/Heading';
@@ -14,7 +15,7 @@ import PhotoUploadArea from '@/components/ui/PhotoUploadArea';
 import AuthGate from '@/components/ui/AuthGate';
 import ProfileAvatarButton from '@/components/ui/ProfileAvatarButton';
 import HamburgerMenu from '@/components/ui/HamburgerMenu';
-import { analyzeNails, ApiError, getMyNailDesigns, NailDesignListItem } from '@/lib/api';
+import { analyzeNails, ApiError, getMyNailDesigns, NailDesignListItem, NailUserLocation } from '@/lib/api';
 import { colors, featureAccent, radius, spacing } from '@/lib/theme';
 
 const SHAPES = ['Square', 'Round', 'Oval', 'Almond', 'Stiletto', 'Coffin'] as const;
@@ -31,6 +32,9 @@ export default function NailsScreen() {
   const [loading, setLoading] = useState(false);
   const [recentDesigns, setRecentDesigns] = useState<NailDesignListItem[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [cityInput, setCityInput] = useState('');
+  const [locating, setLocating] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -46,6 +50,42 @@ export default function NailsScreen() {
     }, [])
   );
 
+  async function handleUseLocation() {
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Location permission needed',
+          'Allow location access to find salons near you, or enter a city or ZIP below.'
+        );
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    } catch {
+      Alert.alert(
+        'Could not get location',
+        'Please try again, or enter a city or ZIP below.'
+      );
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  function buildUserLocation(): NailUserLocation | undefined {
+    if (gpsCoords) {
+      return { lat: gpsCoords.lat, lng: gpsCoords.lng, radius: 25 };
+    }
+    const loc = cityInput.trim();
+    if (!loc) return undefined;
+    return /^\d{3,10}$/.test(loc)
+      ? { zipCode: loc, radius: 25 }
+      : { city: loc, radius: 25 };
+  }
+
   async function handleAnalyze() {
     if (!description.trim()) return;
     setLoading(true);
@@ -53,6 +93,7 @@ export default function NailsScreen() {
       const res = await analyzeNails(description, photoUri, {
         shape: shape ?? undefined,
         length: length ?? undefined,
+        userLocation: buildUserLocation(),
       });
       const designId = res.data?.designId;
       if (!designId) {
@@ -162,6 +203,44 @@ export default function NailsScreen() {
       </View>
 
       <View style={s.section}>
+        <Text variant="label" color="softUmber">Find nearby salons</Text>
+        <Text variant="bodySmall" color="textSecondary">
+          Share your location and we'll suggest nail salons near you.
+        </Text>
+        {gpsCoords ? (
+          <View style={s.locationRow}>
+            <Check size={16} color={colors.success} />
+            <View style={s.locationRowText}>
+              <Text variant="bodySmallMedium" color="textPrimary">
+                Using your current location
+              </Text>
+            </View>
+            <Pressable onPress={() => setGpsCoords(null)} hitSlop={8}>
+              <Text variant="bodySmallMedium" color="peacock">Remove</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Button
+            label="Use my location"
+            onPress={handleUseLocation}
+            variant="secondary"
+            feature="nails"
+            size="medium"
+            loading={locating}
+            iconLeft={MapPin}
+          />
+        )}
+        <Input
+          label="Or enter a city or ZIP"
+          placeholder="e.g. Austin, TX or 78701"
+          value={cityInput}
+          onChangeText={setCityInput}
+          optional
+          autoCapitalize="words"
+        />
+      </View>
+
+      <View style={s.section}>
         <Button
           label={loading ? 'Generating…' : 'Generate designs'}
           onPress={handleAnalyze}
@@ -200,6 +279,20 @@ const s = StyleSheet.create({
     height: 120,
     borderRadius: radius.lg,
     backgroundColor: colors.warmBeige,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surface,
+  },
+  locationRowText: {
+    flex: 1,
   },
   bottomPad: {
     height: spacing.xl,
