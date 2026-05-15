@@ -291,7 +291,7 @@ export default function HennaScreen() {
           feature="henna"
           onPhotoSelected={setPhotoUri}
           selectedUri={photoUri}
-          helperText="Upload your hand or arm for placement reference"
+          helperText="Add a photo of your hand/arm — we'll predict your henna stain colour from your skin tone"
         />
       </View>
 

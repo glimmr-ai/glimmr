@@ -666,6 +666,15 @@ export interface HennaArtistRec {
   availableForHomeService?: boolean;
 }
 
+export interface HennaSkinAnalysis {
+  skinTone?: string;
+  undertones?: string;
+  predictedHennaColor?: string;
+  hennaQualityRecommendation?: string;
+  skinPreparation?: string[];
+  aftercareTips?: string[];
+}
+
 export interface HennaDesignResponse {
   success: boolean;
   data: {
@@ -676,7 +685,7 @@ export interface HennaDesignResponse {
       alternativeImages?: string[];
       description?: string;
     };
-    analysis?: Record<string, unknown>;
+    analysis?: { skinAnalysis?: HennaSkinAnalysis; [key: string]: unknown };
     diyTutorial?: HennaDIYTutorial;
     artistRecommendations?: HennaArtistRec[];
     [key: string]: unknown;

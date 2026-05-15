@@ -41,6 +41,7 @@ import {
   HennaArtistRec,
   HennaCustomization,
   HennaDIYTutorial,
+  HennaSkinAnalysis,
   HennaSuggestedDesign,
   rateDesign,
   regenerateHennaDesign,
@@ -62,6 +63,15 @@ function dedupeByImageUrl<T extends { imageUrl?: string | null }>(designs: T[]):
     seen.add(d.imageUrl);
     return true;
   });
+}
+
+// Mirrors the desktop guard (frontend henna results): only surface skin
+// analysis when we actually have a usable skin tone + predicted colour.
+function hasUsableSkinAnalysis(sa: HennaSkinAnalysis | null): sa is HennaSkinAnalysis {
+  if (!sa) return false;
+  const tone = (sa.skinTone || '').trim().toLowerCase();
+  const color = (sa.predictedHennaColor || '').trim();
+  return tone !== '' && tone !== 'null' && tone !== 'n/a' && color !== '';
 }
 
 const DENSITY_OPTIONS = [
@@ -116,6 +126,7 @@ export default function HennaResultsScreen() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [tutorial, setTutorial] = useState<HennaDIYTutorial | null>(null);
   const [artists, setArtists] = useState<HennaArtistRec[]>([]);
+  const [skinAnalysis, setSkinAnalysis] = useState<HennaSkinAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -141,6 +152,7 @@ export default function HennaResultsScreen() {
       setDesigns(dedupeByImageUrl(res.data.suggestedDesigns ?? []));
       setTutorial(res.data.diyTutorial ?? null);
       setArtists(res.data.artistRecommendations ?? []);
+      setSkinAnalysis(res.data.analysis?.skinAnalysis ?? null);
     } catch (err) {
       if (err instanceof ApiError) setError(err.message);
       else setError('Could not load designs.');
@@ -367,6 +379,42 @@ export default function HennaResultsScreen() {
                   )
                 )}
               </ScrollView>
+            </View>
+          )}
+
+          {hasUsableSkinAnalysis(skinAnalysis) && (
+            <View style={s.skinBlock}>
+              <Card variant="elevated" padded>
+                <Heading level={3}>✨ Your skin analysis</Heading>
+                <View style={s.skinRows}>
+                  {skinAnalysis.skinTone ? (
+                    <View style={s.skinRow}>
+                      <Text variant="caption" color="textMuted">Skin tone</Text>
+                      <Text variant="bodyMedium">{skinAnalysis.skinTone}</Text>
+                    </View>
+                  ) : null}
+                  {skinAnalysis.undertones ? (
+                    <View style={s.skinRow}>
+                      <Text variant="caption" color="textMuted">Undertones</Text>
+                      <Text variant="bodyMedium">{skinAnalysis.undertones}</Text>
+                    </View>
+                  ) : null}
+                  {skinAnalysis.predictedHennaColor ? (
+                    <View style={s.skinRow}>
+                      <Text variant="caption" color="textMuted">Predicted henna colour</Text>
+                      <Text variant="bodyMedium">{skinAnalysis.predictedHennaColor}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                {skinAnalysis.hennaQualityRecommendation ? (
+                  <View style={s.skinRec}>
+                    <Text variant="caption" color="softUmber">Recommendation</Text>
+                    <Text variant="bodySmall" color="textSecondary">
+                      {skinAnalysis.hennaQualityRecommendation}
+                    </Text>
+                  </View>
+                ) : null}
+              </Card>
             </View>
           )}
         </>
@@ -633,6 +681,24 @@ function CustomizerModal({
 }
 
 const s = StyleSheet.create({
+  skinBlock: {
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.lg,
+  },
+  skinRows: {
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  skinRow: {
+    gap: 2,
+  },
+  skinRec: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.amethystSoft + '40',
+    gap: spacing.xs,
+  },
   header: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
