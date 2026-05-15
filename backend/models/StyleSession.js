@@ -72,6 +72,11 @@ const styleSessionSchema = new mongoose.Schema({
   clothingPreference: [{
     type: String
   }],
+  occasion: {
+    type: String,
+    enum: ['Wedding', 'Festival', 'Casual', 'Work', 'Date Night', null],
+    default: null
+  },
   recommendations: {
     outfits: [{
       id: String,

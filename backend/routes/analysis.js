@@ -239,6 +239,12 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
       clothingPreference = u?.profile?.preferences?.stylePreferences ?? [];
     }
 
+    // Optional user-chosen occasion ("Wedding" / "Festival" / "Casual" / "Work" /
+    // "Date Night"). Per-session only — not persisted to the user record because
+    // occasion varies per use.
+    const ALLOWED_OCCASIONS = ['Wedding', 'Festival', 'Casual', 'Work', 'Date Night'];
+    const occasion = ALLOWED_OCCASIONS.includes(req.body.occasion) ? req.body.occasion : null;
+
     // Upload every photo to GCS so the URLs survive Railway redeploys.
     // We keep the local paths around for the analyzer (which still reads
     // from disk) and delete them at the end of the request.
@@ -297,6 +303,7 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
         photos: photoPaths,
         analysis: cachedAnalysis,
         clothingPreference,
+        occasion,
         status: 'completed'
       });
       await session.save();
@@ -352,6 +359,7 @@ router.post('/analyze', optionalAuth, upload.array('photos', 10), compressUpload
       photos: photoPaths,
       analysis: {},
       clothingPreference,
+      occasion,
       status: 'processing'
     });
     await session.save();

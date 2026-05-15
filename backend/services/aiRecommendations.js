@@ -341,7 +341,7 @@ function determineGender(analysis) {
 /**
  * Generate AI outfit recommendations
  */
-export async function generateAIOutfitRecommendations(analysis, userId = null, { clothingPreference = [] } = {}) {
+export async function generateAIOutfitRecommendations(analysis, userId = null, { clothingPreference = [], occasion = null } = {}) {
   const startTime = Date.now();
   let usedProvider = 'Fallback';
   let success = false;
@@ -349,7 +349,7 @@ export async function generateAIOutfitRecommendations(analysis, userId = null, {
   const ageGroup = determineAgeGroup(analysis);
   const gender = determineGender(analysis);
 
-  const prompt = getOutfitPrompt(analysis, gender, ageGroup, clothingPreference);
+  const prompt = getOutfitPrompt(analysis, gender, ageGroup, clothingPreference, occasion);
   const cultureNote = clothingPreference.length > 0
     ? ` with expertise in ${clothingPreference.join(', ')} fashion`
     : '';
@@ -586,7 +586,7 @@ export async function generateAIProductRecommendations(analysis, userId = null, 
   return getFallbackProducts(gender, analysis, ageGroup);
 }
 
-function getOutfitPrompt(analysis, gender, ageGroup = 'adult', clothingPreference = []) {
+function getOutfitPrompt(analysis, gender, ageGroup = 'adult', clothingPreference = [], occasion = null) {
   // Age-appropriate descriptions
   let genderDescription, clothingType, occasions;
   
@@ -653,6 +653,21 @@ function getOutfitPrompt(analysis, gender, ageGroup = 'adult', clothingPreferenc
       'Smart Casual',
       'Active/Athleisure',
       'Special Event/Formal'
+    ];
+  }
+
+  // If the user explicitly picked an occasion, generate 6 variations of THAT
+  // occasion instead of varying across categories. Each slot becomes a
+  // distinct take on the same target occasion (formal/elegant, modern,
+  // statement, minimal, layered, accessorized).
+  if (occasion) {
+    occasions = [
+      `${occasion} — elegant classic`,
+      `${occasion} — modern contemporary`,
+      `${occasion} — statement / bold`,
+      `${occasion} — minimal / understated`,
+      `${occasion} — layered / textured`,
+      `${occasion} — accessorized / styled`,
     ];
   }
 

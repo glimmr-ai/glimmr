@@ -56,9 +56,10 @@ router.post('/generate/:sessionId', authenticate, async (req, res) => {
     // No preference = Western default (existing behavior unchanged).
     const user = await User.findById(req.userId);
     const clothingPref = user?.profile?.preferences?.clothingPreference || [];
+    const occasion = session.occasion || null;
 
     // Generate AI-powered outfit recommendations
-    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref });
+    const outfits = await generateAIOutfitRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref, occasion });
 
     // Generate AI-powered product recommendations
     const aiProducts = await generateAIProductRecommendations(session.analysis, req.userId, { clothingPreference: clothingPref });
