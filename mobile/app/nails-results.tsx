@@ -4,7 +4,6 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -15,6 +14,8 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as MediaLibrary from 'expo-media-library';
+import * as FileSystem from 'expo-file-system/legacy';
 import {
   ChevronDown,
   ChevronLeft,
@@ -151,12 +152,22 @@ export default function NailsResultsScreen() {
       Alert.alert('No image', 'This design has no image yet.');
       return;
     }
-    const ok = await Linking.canOpenURL(url);
-    if (!ok) {
-      Alert.alert('Cannot open image', 'Could not open the image URL.');
-      return;
+    try {
+      const { status } = await MediaLibrary.requestPermissionsAsync(true);
+      if (status !== 'granted') {
+        Alert.alert(
+          'Photos permission needed',
+          'Allow photo access so Glimmr can save this design to your camera roll.'
+        );
+        return;
+      }
+      const target = `${FileSystem.cacheDirectory}glimmr-nail-${Date.now()}.jpg`;
+      const { uri: localUri } = await FileSystem.downloadAsync(url, target);
+      await MediaLibrary.saveToLibraryAsync(localUri);
+      Alert.alert('Saved', 'This design was saved to your photos.');
+    } catch {
+      Alert.alert('Download failed', 'Could not save the image. Please try again.');
     }
-    Linking.openURL(url);
   }
 
   async function handleRegenerate() {
