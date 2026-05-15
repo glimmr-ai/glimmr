@@ -63,7 +63,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function analyzeOutfit(photoUri: string): Promise<AnalyzeResponse> {
+export async function analyzeOutfit(
+  photoUri: string,
+  options: { occasion?: string } = {}
+): Promise<AnalyzeResponse> {
   const form = new FormData();
 
   form.append('photos', {
@@ -74,6 +77,8 @@ export async function analyzeOutfit(photoUri: string): Promise<AnalyzeResponse> 
 
   const culturePref = await AsyncStorage.getItem('glimmr_culture_pref');
   if (culturePref) form.append('clothingPreference', culturePref);
+
+  if (options.occasion) form.append('occasion', options.occasion);
 
   return request<AnalyzeResponse>('/api/analysis/analyze', {
     method: 'POST',
