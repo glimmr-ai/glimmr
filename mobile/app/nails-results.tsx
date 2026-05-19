@@ -4,7 +4,6 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -15,6 +14,8 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as MediaLibrary from 'expo-media-library';
+import * as FileSystem from 'expo-file-system/legacy';
 import {
   ChevronDown,
   ChevronLeft,
@@ -117,6 +118,7 @@ export default function NailsResultsScreen() {
 
   const [regenerating, setRegenerating] = useState(false);
   const [customizing, setCustomizing] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [ratings, setRatings] = useState<{ [imageUrl: string]: 'like' | 'dislike' }>({});
 
@@ -151,12 +153,27 @@ export default function NailsResultsScreen() {
       Alert.alert('No image', 'This design has no image yet.');
       return;
     }
-    const ok = await Linking.canOpenURL(url);
-    if (!ok) {
-      Alert.alert('Cannot open image', 'Could not open the image URL.');
-      return;
+    setDownloading(true);
+    let localUri: string | null = null;
+    try {
+      const perm = await MediaLibrary.requestPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission needed', 'Allow photo library access to save this design.');
+        return;
+      }
+      const fileUri = `${FileSystem.cacheDirectory ?? ''}glimmr-nail-${Date.now()}.jpg`;
+      const dl = await FileSystem.downloadAsync(url, fileUri);
+      localUri = dl.uri;
+      await MediaLibrary.saveToLibraryAsync(localUri);
+      Alert.alert('Saved', 'Design saved to your photos.');
+    } catch {
+      Alert.alert('Download failed', 'Could not save the image. Please try again.');
+    } finally {
+      if (localUri) {
+        await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
+      }
+      setDownloading(false);
     }
-    Linking.openURL(url);
   }
 
   async function handleRegenerate() {
@@ -250,9 +267,11 @@ export default function NailsResultsScreen() {
               <Pressable
                 onPress={handleDownload}
                 style={({ pressed }) => [s.actionBtn, pressed && s.actionBtnPressed]}
-                disabled={regenerating || customizing}
+                disabled={regenerating || customizing || downloading}
               >
-                <Download size={18} color={accent} />
+                {downloading
+                  ? <ActivityIndicator size="small" color={accent} />
+                  : <Download size={18} color={accent} />}
                 <Text variant="bodySmallMedium" color="peacock">Download</Text>
               </Pressable>
               <Pressable

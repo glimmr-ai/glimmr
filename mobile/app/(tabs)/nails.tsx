@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Menu } from 'lucide-react-native';
+import { Check, MapPin, Menu } from 'lucide-react-native';
 import Screen from '@/components/ui/Screen';
 import TopBar from '@/components/ui/TopBar';
 import Heading from '@/components/ui/Heading';
@@ -31,6 +32,9 @@ export default function NailsScreen() {
   const [loading, setLoading] = useState(false);
   const [recentDesigns, setRecentDesigns] = useState<NailDesignListItem[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [zip, setZip] = useState('');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -46,13 +50,55 @@ export default function NailsScreen() {
     }, [])
   );
 
+  async function handleUseLocation() {
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Location permission needed',
+          'Enable location access to find salons near you, or enter a ZIP code instead.'
+        );
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    } catch {
+      Alert.alert('Could not get location', 'Please try again or enter a ZIP code instead.');
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function resolveLocation(): Promise<
+    { lat: number; lng: number; radius: number; zipCode?: string } | undefined
+  > {
+    if (coords) {
+      return { lat: coords.lat, lng: coords.lng, radius: 25, zipCode: zip.trim() || undefined };
+    }
+    const z = zip.trim();
+    if (z) {
+      try {
+        const results = await Location.geocodeAsync(z);
+        if (results.length > 0) {
+          return { lat: results[0].latitude, lng: results[0].longitude, radius: 25, zipCode: z };
+        }
+      } catch {
+        // Couldn't geocode the ZIP — proceed without salon recommendations.
+      }
+    }
+    return undefined;
+  }
+
   async function handleAnalyze() {
     if (!description.trim()) return;
     setLoading(true);
     try {
+      const userLocation = await resolveLocation();
       const res = await analyzeNails(description, photoUri, {
         shape: shape ?? undefined,
         length: length ?? undefined,
+        userLocation,
       });
       const designId = res.data?.designId;
       if (!designId) {
@@ -162,6 +208,41 @@ export default function NailsScreen() {
       </View>
 
       <View style={s.section}>
+        <Text variant="label" color="softUmber">Find nearby salons (optional)</Text>
+        <Text variant="bodySmall" color="textSecondary">
+          Share your location or enter a ZIP code and we'll suggest nail salons near you.
+        </Text>
+        {coords ? (
+          <View style={s.locationConfirm}>
+            <Check size={16} color={colors.success} />
+            <Text variant="bodySmall" color="textSecondary">Using your current location</Text>
+            <Pressable hitSlop={6} onPress={() => setCoords(null)}>
+              <Text variant="bodySmallMedium" color="peacock">Clear</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            onPress={handleUseLocation}
+            disabled={locating}
+            style={({ pressed }) => [s.locationBtn, pressed && { opacity: 0.85 }]}
+          >
+            <MapPin size={18} color={accent} />
+            <Text variant="bodySmallMedium" color="peacock">
+              {locating ? 'Getting location…' : 'Use my current location'}
+            </Text>
+          </Pressable>
+        )}
+        <Input
+          label="ZIP code"
+          placeholder="e.g. 94103"
+          value={zip}
+          onChangeText={setZip}
+          keyboardType="numeric"
+          optional
+        />
+      </View>
+
+      <View style={s.section}>
         <Button
           label={loading ? 'Generating…' : 'Generate designs'}
           onPress={handleAnalyze}
@@ -200,6 +281,24 @@ const s = StyleSheet.create({
     height: 120,
     borderRadius: radius.lg,
     backgroundColor: colors.warmBeige,
+  },
+  locationBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: featureAccent.nails.primary,
+    backgroundColor: colors.surface,
+  },
+  locationConfirm: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   bottomPad: {
     height: spacing.xl,

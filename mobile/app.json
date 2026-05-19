@@ -46,6 +46,20 @@
           "photosPermission": "Glimmr accesses your photos to analyse your outfit style.",
           "cameraPermission": "Glimmr uses your camera to photograph your outfit for AI style recommendations."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Glimmr uses your location to find nail salons near you."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Glimmr saves your nail designs to your photo library.",
+          "savePhotosPermission": "Glimmr saves your nail designs to your photo library.",
+          "isAccessMediaLocationEnabled": false
+        }
       ]
     ],
     "experiments": {
