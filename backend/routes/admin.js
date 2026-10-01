@@ -25,7 +25,7 @@ const authenticateAdmin = async (req, res, next) => {
     // Get user and check admin role
     const user = await User.findById(decoded.id);
     
-    if (!user) {
+    if (!user || user.isPendingDeletion()) {
       return res.status(401).json({
         success: false,
         message: 'User not found'

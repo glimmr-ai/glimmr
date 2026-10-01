@@ -1,4 +1,5 @@
 import express from 'express';
+import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
 import StyleSession from '../models/StyleSession.js';
 import { generateAIOutfitRecommendations, generateAIProductRecommendations, determineAgeGroup } from '../services/aiRecommendations.js';
@@ -73,6 +74,16 @@ const authenticate = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Locked accounts (pending deletion) can't use their old tokens.
+    const user = await User.findById(decoded.id).select('deletion');
+    if (!user || user.isPendingDeletion()) {
+      return res.status(401).json({
+        success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: 'This account is scheduled for deletion'
+      });
+    }
+
     req.userId = decoded.id;
     next();
   } catch (error) {

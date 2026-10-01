@@ -934,7 +934,35 @@ export async function generateMoodboard(recommendations, analysis) {
 }
 
 // Re-export shared utilities
-export { saveBase64Image, withRetries, runQueued, isRetryable };
+/**
+ * Delete an image we stored, given the URL or path saved in the database.
+ * Handles our GCS bucket URLs and files under backend/uploads (stored as
+ * "/uploads/x.jpg", "uploads/nails/x.jpg" or "<BACKEND_URL>/uploads/generated/x.png").
+ * Anything else (Amazon, DALL-E CDN, etc.) is ignored. Returns true if a file was removed.
+ */
+async function deleteStoredImage(ref) {
+  if (!ref || typeof ref !== 'string') return false;
+
+  const gcsPrefix = `storage.googleapis.com/${GCS_BUCKET_NAME}/`;
+  const gcsIndex = ref.indexOf(gcsPrefix);
+  if (gcsIndex !== -1) {
+    if (!gcsBucket) return false;
+    const objectPath = decodeURIComponent(ref.slice(gcsIndex + gcsPrefix.length).split('?')[0]);
+    await gcsBucket.file(objectPath).delete({ ignoreNotFound: true });
+    return true;
+  }
+
+  const uploadsMatch = ref.match(/(?:^|\/)(uploads\/[^?#]+)/);
+  if (!uploadsMatch) return false;
+  const uploadsRoot = path.join(backendRoot, 'uploads');
+  const filepath = path.resolve(backendRoot, uploadsMatch[1]);
+  if (!filepath.startsWith(uploadsRoot + path.sep)) return false; // never leave uploads/
+  if (!fs.existsSync(filepath)) return false;
+  await fs.promises.unlink(filepath);
+  return true;
+}
+
+export { saveBase64Image, deleteStoredImage, withRetries, runQueued, isRetryable };
 
 /**
  * Thin wrapper so other services can generate a one-off reference image

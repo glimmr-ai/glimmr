@@ -148,7 +148,11 @@ app.use((req, res, next) => {
 
 // Connect to MongoDB
 mongoose.connect(process.env.MONGODB_URI)
-  .then(() => console.log('✅ MongoDB Connected'))
+  .then(async () => {
+    console.log('✅ MongoDB Connected');
+    const { startAccountPurgeScheduler } = await import('./services/accountDeletion.js');
+    startAccountPurgeScheduler();
+  })
   .catch(err => {
     console.error('❌ MongoDB Error:', err.message);
     console.log('⚠️  Make sure MongoDB is running:');

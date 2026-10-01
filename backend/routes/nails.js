@@ -109,6 +109,16 @@ const authenticate = async (req, res, next) => {
       });
     }
 
+    // Locked accounts (pending deletion) can't use their old tokens.
+    const user = await User.findById(decoded.id).select('deletion');
+    if (!user || user.isPendingDeletion()) {
+      return res.status(401).json({
+        success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: 'This account is scheduled for deletion'
+      });
+    }
+
     req.userId = decoded.id;
     next();
   } catch (error) {

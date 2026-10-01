@@ -19,6 +19,13 @@ router.post('/register', async (req, res) => {
 
     // Check if user exists
     const existingUser = await User.findOne({ email });
+    if (existingUser?.isPendingDeletion()) {
+      return res.status(400).json({
+        success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: 'This email belongs to an account scheduled for deletion. Sign in to restore it.'
+      });
+    }
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -98,6 +105,16 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    // Only revealed after a correct password, so it can't be used to probe accounts.
+    if (user.isPendingDeletion()) {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: 'This account is scheduled for deletion. Restore it to sign in.',
+        data: { scheduledFor: user.deletion.scheduledFor }
+      });
+    }
+
     // Generate token
     const token = jwt.sign(
       { id: user._id }, 
@@ -147,6 +164,14 @@ router.get('/me', async (req, res) => {
     // Get user
     const user = await User.findById(decoded.id);
     
+    if (user?.isPendingDeletion()) {
+      return res.status(401).json({
+        success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: 'This account is scheduled for deletion'
+      });
+    }
+
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -171,6 +196,63 @@ router.get('/me', async (req, res) => {
     res.status(401).json({
       success: false,
       message: 'Invalid token'
+    });
+  }
+});
+
+// POST /api/auth/restore-account - Cancel a pending account deletion
+router.post('/restore-account', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (typeof email !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide email and password'
+      });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+
+    if (!user || !(await user.comparePassword(password))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid email or password'
+      });
+    }
+
+    if (user.isPendingDeletion()) {
+      user.deletion = undefined;
+      await user.save();
+      console.log(`[User: ${user._id}] Account deletion cancelled`);
+    }
+
+    const token = jwt.sign(
+      { id: user._id },
+      process.env.JWT_SECRET,
+      { expiresIn: '30d' }
+    );
+
+    res.json({
+      success: true,
+      message: 'Your account has been restored',
+      data: {
+        token,
+        user: {
+          id: user._id,
+          email: user.email,
+          name: user.profile?.name || user.email.split('@')[0],
+          role: user.role || 'user',
+          stylePreferences: user.profile?.preferences?.stylePreferences ?? [],
+          createdAt: user.createdAt
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Restore account error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to restore account'
     });
   }
 });

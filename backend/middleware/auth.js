@@ -16,9 +16,17 @@ export const authenticate = async (req, res, next) => {
     const user = await User.findById(decoded.id).select('-password');
     
     if (!user) {
-      return res.status(401).json({ 
+      return res.status(401).json({
         success: false,
-        message: 'User not found' 
+        message: 'User not found'
+      });
+    }
+
+    if (user.isPendingDeletion()) {
+      return res.status(401).json({
+        success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: 'This account is scheduled for deletion'
       });
     }
 
@@ -47,7 +55,7 @@ export const optionalAuth = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id).select('-password');
 
-    if (user) {
+    if (user && !user.isPendingDeletion()) {
       req.user = user;
       req.userId = user._id;
     } else {

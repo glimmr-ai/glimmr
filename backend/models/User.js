@@ -169,6 +169,12 @@ const userSchema = new mongoose.Schema({
     },
     lastAnalysis: Date
   },
+  // Set when the user requests account deletion. While scheduledFor is set the
+  // account is locked; the purge job hard-deletes it once scheduledFor passes.
+  deletion: {
+    requestedAt: Date,
+    scheduledFor: { type: Date, index: true, sparse: true }
+  },
   createdAt: {
     type: Date,
     default: Date.now
@@ -208,6 +214,10 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
   } catch (error) {
     throw new Error('Password comparison failed');
   }
+};
+
+userSchema.methods.isPendingDeletion = function() {
+  return !!this.deletion?.scheduledFor;
 };
 
 // Remove password from JSON output

@@ -210,34 +210,12 @@
 // export default router;
 
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import StyleSession from '../models/StyleSession.js';
+import { authenticate } from '../middleware/auth.js';
+import { scheduleAccountDeletion } from '../services/accountDeletion.js';
 
 const router = express.Router();
-
-// Auth middleware
-const authenticate = async (req, res, next) => {
-  try {
-    const token = req.headers.authorization?.replace('Bearer ', '');
-    
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: 'No token provided'
-      });
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decoded.id;
-    next();
-  } catch (error) {
-    res.status(401).json({
-      success: false,
-      message: 'Invalid token'
-    });
-  }
-};
 
 // GET /api/user/profile - Get user profile
 router.get('/profile', authenticate, async (req, res) => {
@@ -405,6 +383,42 @@ router.get('/stats', authenticate, async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Failed to get stats: ' + error.message
+    });
+  }
+});
+
+// DELETE /api/user/account - Request account deletion (30-day grace period)
+router.delete('/account', authenticate, async (req, res) => {
+  try {
+    const { password } = req.body || {};
+
+    if (typeof password !== 'string' || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter your password to delete your account'
+      });
+    }
+
+    const user = await User.findById(req.userId).select('+password');
+    if (!(await user.comparePassword(password))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Password is incorrect'
+      });
+    }
+
+    const scheduledFor = await scheduleAccountDeletion(user);
+
+    res.json({
+      success: true,
+      message: `Your account will be permanently deleted on ${scheduledFor.toDateString()}. Sign in before then to restore it.`,
+      data: { scheduledFor }
+    });
+  } catch (error) {
+    console.error(`[User: ${req.userId}] Delete account error:`, error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to delete account'
     });
   }
 });
